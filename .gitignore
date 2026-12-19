@@ -5,3 +5,8 @@
 node_modules
 local-data
 *.log
+
+*.gs
+Private/
+*.zip
+Code.txt
