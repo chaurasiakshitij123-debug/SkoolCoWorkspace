@@ -40,3 +40,41 @@ html[data-workspace-mode=local] .sidebottom::before{content:"Local testing works
 
 .v10-flyout{max-height:85vh;overflow:auto;width:177px}
 @media(max-width:560px){.chat-header .conversation-actions{font-size:11px;padding:7px 6px}.chat-right .chat-header{gap:4px;padding-inline:6px}.chat-header .chat-title span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.chat-header [data-act=chat-info].icon-btn:not(.chat-avatar-button){display:none}}
+[hidden]{display:none!important}
+.cpClock,.cpInvoice,.cpTabs,.cpStats{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cpClock,.cpBlock,.cpSummary,.cpStat{padding:20px}
+.cpClock,.cpBlock,.cpStats{margin:20px 0}
+.cpClock>div,.cpInvoice>div{flex:1;min-width:150px}
+.cpInvoice{padding:16px 0;border-bottom:1px solid #8883;overflow-wrap:anywhere}
+.cpStatus,.cpGuide a{color:var(--accent,#46aba0)}
+.cpStat{color:inherit;cursor:pointer;flex:1;text-align:left}
+.cpStat.current{border-color:#4bb4a8;box-shadow:inset 0 -3px #4bb4a8}
+.cpStat strong{display:block;font-size:clamp(17px,2vw,26px);margin-top:8px}
+.cpTabs{margin:6px 0}
+.notes:has(.cpSummary){display:flex;flex-wrap:wrap;align-items:stretch;gap:26px}
+.notes:has(.cpSummary)>.paper-wrap{width:min(340px,100%)}
+.cpSummary{min-width:0;flex:1 1 300px;max-height:390px;overflow:auto}
+.cpSummary .taskrow{flex-wrap:wrap}
+.cpField,.cpGuide section{border-top:1px solid #8884;padding:14px 0}
+.cpField>*{margin:4px 0}
+.cpField .row>input,.cpField select{width:auto;flex:1;min-width:100px}
+.cpGuide p,.cpPreview{white-space:pre-wrap;overflow-wrap:anywhere}
+.cpGuide button{margin:4px;max-width:96%;white-space:normal;overflow-wrap:anywhere}
+.cpGuide h4{margin:14px 0 4px}
+.cpPreview>*{width:100%;max-height:360px;object-fit:contain}
+.cpPreview iframe{height:350px}
+#cpInvoice label,#cpBirthday label,#calendar-form label{display:block;margin:10px 0}
+.cpPhoto{cursor:pointer;display:grid;justify-items:center;gap:5px}
+.cpPhoto input{display:none}
+.cpUnread{display:inline-flex;justify-content:center;min-width:20px;padding:3px 6px;background:#67d6ae;color:#062d28;border-radius:20px;font:bold 11px system-ui;margin-left:6px}
+.nav button{position:relative}
+.nav .cpUnread{margin-left:auto;background:#bc2441;color:white}
+@media(max-width:760px){
+.shell .sidebar .nav{grid-template-columns:repeat(auto-fit,minmax(0,1fr))!important;display:flex!important}
+.shell .nav button{flex:1;min-width:0;padding:3px!important}
+.nav .cpUnread{position:absolute;right:1px;top:0;font-size:10px}
+.cpTabs{gap:4px}.cpTabs button{font-size:11px;padding:7px}
+.cpSummary{width:100%;padding:12px}
+}
+body:has(.modal-backdrop) #toasts,body:has(.modal-backdrop) #toasts *{pointer-events:none!important}
+@media(max-width:760px){.shell .sidebar .nav{flex-direction:row!important;gap:2px}.shell .nav button span{font-size:10px!important}}.nav button .cpUnread{display:inline-flex!important;visibility:visible!important}
