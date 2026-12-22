@@ -201,3 +201,47 @@ input[type=checkbox],input[type=radio]{accent-color:var(--cp-accent)}
 .mobile-status-group>.mobile-task-card{margin:0;min-width:0;width:100%;height:100%;align-content:start}
 @media(max-width:760px){.mobile-task-group{gap:12px}.mobile-status-group{width:100%;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr))}}
 @media(prefers-reduced-motion:reduce){:is(#app,#overlay) input,:is(#app,#overlay) input::before,:is(#app,#overlay) textarea{transition:none!important}}
+
+/* Attendance and quick, non-blocking click feedback. */
+button:not(:disabled){touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.button,.icon-btn,.chip,.contact,.att-card,.att-day,.nav button{transition:background-color 90ms ease,border-color 90ms ease,opacity 80ms ease,box-shadow 100ms ease}
+.button:active,.icon-btn:active,.chip:active,.contact:active,.att-day:active,.nav button:active{opacity:.76}
+.new-chat-button{margin:4px 12px 8px;align-self:stretch}
+.att-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.att-stat{display:flex;flex-direction:column;gap:12px;padding:18px;background:var(--cp-surface);border:1px solid var(--cp-edge);border-radius:14px}
+.att-stat strong{font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
+.att-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.att-card{padding:20px;display:flex;flex-direction:column;gap:18px;background:var(--cp-surface);color:inherit;text-align:left;border:1px solid var(--cp-edge);border-radius:15px;cursor:pointer}
+.att-card:hover,.att-day:hover{border-color:var(--cp-accent);background:var(--cp-soft)}
+.att-card:active{opacity:.8}
+.att-card .between{width:100%;gap:8px}
+.att-card .row small{display:block;margin-top:4px}
+.att-state{display:inline-flex;gap:7px;align-items:center;font-size:12px;font-weight:650;white-space:normal}
+.att-state i,.att-day i{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0}
+.att-state.working,.att-day.working{color:#57d5a3}
+.att-state.present,.att-day.present{color:var(--cp-accent)}
+.att-state.absent,.att-day.absent{color:#e7a574}
+.att-state.leave,.att-day.leave{color:#c5a4ef}
+.att-state.off,.att-day.off{color:#8f9eac}
+.att-state.future,.att-day.future{color:var(--cp-muted);opacity:.65}
+:root[data-theme=light] .att-state.working,:root[data-theme=light] .att-day.working{color:#08774f}
+:root[data-theme=light] .att-state.absent,:root[data-theme=light] .att-day.absent{color:#a95722}
+:root[data-theme=light] .att-state.leave,:root[data-theme=light] .att-day.leave{color:#7950a8}
+.att-times{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.att-times div{display:grid;gap:5px;background:var(--cp-control);padding:11px;border-radius:9px}
+.att-times small,.att-footer,.att-weekday{font-size:11px;color:var(--cp-muted)}
+.att-times b{font-variant-numeric:tabular-nums;font-size:13px}
+.att-footer{border-top:1px solid var(--cp-edge);padding-top:11px}
+.att-footer svg{width:17px;height:17px}
+.att-calendar,.att-detail{border:1px solid var(--cp-edge);background:var(--cp-surface);border-radius:15px;padding:20px;margin-bottom:16px}
+.att-calendar-head{margin-bottom:18px}
+.att-calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.att-weekday{text-align:center;padding:5px 0}
+.att-day{display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;min-height:74px;background:var(--cp-control);border:1px solid var(--cp-edge);border-radius:8px;padding:9px;cursor:pointer}
+.att-day b{font-size:16px;color:var(--text,inherit)}
+.att-day small{font-size:10px;line-height:1.15;overflow-wrap:anywhere}
+.att-day.selected{outline:2px solid var(--cp-accent);outline-offset:-2px}
+.att-day.today b{color:var(--cp-accent)}
+.att-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px}
+.att-detail h2{font-size:17px}
+@media(max-width:760px){.att-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.att-stat{padding:13px}.att-stat strong{font-size:24px}.att-cards{grid-template-columns:1fr}.att-card{padding:15px}.att-calendar,.att-detail{padding:12px}.att-calendar-grid{gap:4px}.att-day{min-height:50px;align-items:center;padding:6px 3px}.att-day small{display:none}.att-legend{gap:9px}.att-state{font-size:11px}.att-detail .shift-grid{grid-template-columns:repeat(4,minmax(0,1fr));font-size:11px}.cpClock .clock-actions{flex-wrap:wrap}}

@@ -39,3 +39,27 @@ npm test
 ```
 
 The automated tests exercise the supplied domain code against an in-memory implementation of the Supabase state contract. They do **not** deploy to or verify your live project. The setup SQL must be run and the private import completed on your project before the site will work.
+
+## 1.0.4 update
+
+Already migrated? **Do not run the import, change keys or create a new Supabase project.**
+Deploy these code changes to the existing Vercel project. Preview first, with test
+accounts and test messages; a preview with Production database settings shares live
+data, so permanent deletion must never be tested on real conversations.
+
+- Delete a conversation for yourself on all devices; no restore of prior history.
+  New messages start a new conversation. Other participants retain their copies.
+- Workspace administrators belonging to a group can permanently delete that group.
+  Its scheduled sends are cancelled, its tasks remain assigned, and media that no
+  other messages reference is removed. Storage deletes are best effort after the
+  atomic database commit; failed object deletions may leave inaccessible private
+  orphans, and database backups are governed by the provider's retention.
+- Admin-only team attendance: today's cards, month navigation, individual day
+  details, approved leave and day-off indicators; clock actions show optimistic
+  saving state and use idempotent shift IDs. Attendance dates and times are IST.
+- Admin-only task creation; faster foreground refresh, reduced inactive polling,
+  lightweight click feedback, and a new-chat picker for starting fresh conversations.
+  Actual server/network latency is still variable; direct Realtime is not enabled.
+
+Run `npm test` before promoting the deployment. The existing database schema and
+migration files remain compatible; no data import or schema change is required.
