@@ -10,3 +10,10 @@ local-data
 Private/
 *.zip
 Code.txt
+
+!migration/Export_Campus_Backup.gs
+campus-backup.json
+chunks/
+Campus Supabase Private Backup*/
+
+.vercel

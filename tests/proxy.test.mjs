@@ -1,13 +1,95 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
-import {proxy,PUBLIC_ALIAS} from '../lib/workspace.js';
-import {GET} from '../api/config.js';
-const endpoint="https://script.google.com/macros/s/AKfycbyuayJ-vRNZ6YtyzNfBG8QIkzX9vj9kRtld0dfi-slwWHwxCNiqjEwEj4NrYQW6gddCDw/exec";
-process.env.SKOOL_GOOGLE_URL=endpoint;
-const req=(body,origin='https://skool-test.vercel.app')=>new Request('https://skool-test.vercel.app/api/workspace',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)});
-test('config is not cached and does not disclose backend URL',async()=>{const r=GET();assert.equal((await r.json()).url,PUBLIC_ALIAS);assert.match(r.headers.get('cache-control'),/no-store/)});
-test('relay forwards exact packet to configured endpoint and follows Google response redirect using GET',async()=>{let calls=[];const packet={action:'sync',token:'test-token'};const r=await proxy(req(packet),async(url,options)=>{calls.push([url,options]);return calls.length===1?new Response(null,{status:302,headers:{location:'https://script.googleusercontent.com/macros/echo?test=1'}}):Response.json({ok:true,tasks:[]})});assert.deepEqual(await r.json(),{ok:true,tasks:[]});assert.equal(calls[0][0],endpoint);assert.equal(calls[0][1].body,JSON.stringify(packet));assert.equal(calls[1][1].method,'GET');assert.equal(calls[1][1].body,undefined)});
-test('rejects cross-origin, external redirects, bootstrap and malformed requests',async()=>{let count=0;let mock=async()=>{count++;return new Response(null,{status:302,headers:{location:'https://example.com/evil'}})};assert.equal((await proxy(req({action:'sync'},'https://evil.example'),mock)).status,403);assert.equal((await proxy(req({action:'bootstrap'}),mock)).status,403);assert.equal((await proxy(req({action:'sync'}),mock)).status,502);assert.equal(count,1);assert.equal((await proxy(req({}),mock)).status,400)});
-test('works without Vercel settings',()=>{delete process.env.SKOOL_GOOGLE_URL;assert.equal(GET().status,200)});
-test('rejects oversized result and retains backend business errors',async()=>{let r=await proxy(req({action:'sync'}),async()=>Response.json({ok:false,error:'Invalid session',code:'unauthorized'}));assert.equal((await r.json()).code,'unauthorized');r=await proxy(req({action:'sync'}),async()=>Response.json({ok:true,data:'x'.repeat(4000001)}));assert.equal(r.status,413)});
-
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHmac,randomUUID,randomBytes,pbkdf2Sync} from "node:crypto";
+import {execute,proxy,PUBLIC_ALIAS} from "../lib/workspace.js";
+import {settings,SupabaseStore} from "../lib/supabase.js";
+import {GET} from "../api/config.js";
+const secret="unit-test-only-secret";
+const hmac=(value,key=secret)=>createHmac("sha256",key).update(value).digest("base64url");
+const salt=randomBytes(16).toString("base64url");
+const proof=pbkdf2Sync("test-password","SkoolCo:v05:"+salt,600000,32,"sha256").toString("base64url");
+const account=(username,name,role,websiteV2=false)=>({id:username,username,name,role,active:true,removed:false,salt,verify:hmac("password:"+username+":"+salt+":"+(websiteV2?hmac("website-v2",proof):proof)),epoch:1,websiteV2});
+class MemoryStore{
+ constructor(){this.data={initialized:true,version:0,records:{users:[account("palak","Palak","Admin",true),account("kshitij","Kshitij","Member"),account("samarth","Samarth","Member")]},properties:{SKOOL_REV:"1"},cache:{}};this.files=new Map();this.conflict=false}
+ async snapshot(){return structuredClone(this.data)}
+ async commit(p){if(this.conflict){this.conflict=false;return false}if(p.p_version!==this.data.version)return false;
+  for(const {collection,id,value} of p.p_changes){const list=this.data.records[collection]??=[];const i=list.findIndex(x=>String(x.id)===id);if(value===null){if(i!==-1)list.splice(i,1)}else if(i===-1)list.push(structuredClone(value));else list[i]=structuredClone(value)}
+  for(const {key,...v} of p.p_cache)this.data.cache[key]=v;this.data.properties=p.p_properties;this.data.version++;return true}
+ async upload(id,b){this.files.set(id,Buffer.from(b))}
+ async download(id){if(!this.files.has(id))throw Error("missing");return this.files.get(id)}
+ async remove(id){this.files.delete(id)}
+}
+const req=(body,origin="https://skool-test.vercel.app")=>new Request("https://skool-test.vercel.app/api/workspace",{method:"POST",headers:{origin,"content-type":"application/json"},body:JSON.stringify(body)});
+const run=(store,packet)=>execute(store,secret,packet);
+async function login(store,username){const r=await run(store,{action:"login",username,proof});assert.equal(r.ok,true,r.error);return r.token}
+const call=(store,token,packet)=>run(store,{...packet,token});
+test("server configuration does not expose secrets; rejects public keys",async()=>{
+ Object.assign(process.env,{SUPABASE_URL:"https://test-project.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"sb_secret_test",SKOOL_SECRET:secret});
+ assert.equal(settings().secret,secret);
+ const r=GET();assert.deepEqual(await r.json(),{url:PUBLIC_ALIAS,key:"",provider:"google",mode:"supabase"});
+ assert.match(r.headers.get("cache-control"),/no-store/);
+ assert.equal(settings({SUPABASE_URL:"https://test-project.supabase.co",SUPABASE_SERVICE_ROLE_KEY:"sb_publishable_test",SKOOL_SECRET:secret}),null);
+});
+test("salt, PBKDF2 proof, legacy websiteV2 login, independent sessions and revocation",async()=>{
+ const store=new MemoryStore();assert.equal((await run(store,{action:"salt",username:"palak"})).salt,salt);
+ assert.equal((await run(store,{action:"login",username:"palak",proof:"x".repeat(43)})).ok,false);
+ const admin=await login(store,"palak"),a=await login(store,"kshitij"),b=await login(store,"kshitij");
+ assert.notEqual(a,b);assert.equal((await call(store,a,{action:"logout"})).ok,true);
+ assert.equal((await call(store,a,{action:"sync"})).code,"unauthorized");
+ assert.equal((await call(store,b,{action:"sync",clientVersion:8,featureVersion:10,delta:2})).ok,true);
+ assert.equal((await call(store,admin,{action:"account",op:"suspend",username:"kshitij"})).ok,true);
+ assert.equal((await call(store,b,{action:"sync"})).code,"unauthorized");
+});
+test("task assignment, checklist, attendance, restricted invoices and incremental sync",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij");
+ const id=randomUUID(),row={id,title:"Design Reel",description:"Make a reel",assignees:["Kshitij"],status:"To do",kind:"Task",priority:"This week",link:"",due:null,brand:"Test"};
+ store.conflict=true;
+ assert.equal((await call(store,a,{action:"mutate",table:"tasks",method:"POST",row})).ok,true);
+ assert.equal(store.data.records.tasks.length,1);
+ const item=randomUUID(),check={action:"taskAction",op:"checklist",id,item,version:0,command:"add",text:"Review edit"};
+ assert.equal((await call(store,b,check)).ok,true);
+ assert.equal((await call(store,b,check)).code,"conflict");
+ assert.equal((await call(store,b,{...check,version:1,command:"toggle",done:true})).ok,true);
+ let s=await call(store,b,{action:"sync",featureVersion:10,clientVersion:8,delta:2});
+ assert.equal(s.tasks[0].id,id);assert.ok(s.snapshot);
+ const entry=await call(store,b,{action:"campus",op:"in"});assert.equal(entry.ok,true);
+ const invoice=randomUUID(),inv={action:"campus",op:"save",id:invoice,date:"2026-12-23",client:"Test",number:"A1",paise:250000,status:"Pending",version:""};
+ assert.equal((await call(store,b,inv)).code,"forbidden");assert.equal((await call(store,a,inv)).ok,true);
+ const delta=await call(store,b,{action:"sync",featureVersion:10,clientVersion:8,delta:2,snapshot:s.snapshot,revision:s.revision});
+ assert.equal(delta.ok,true);assert.equal(delta.delta,true);assert.equal(delta.changes.campus.attendanceMonth.count,1);assert.deepEqual(delta.changes.campus.invoices,[]);
+ const aFull=await call(store,a,{action:"sync",featureVersion:10,clientVersion:8});assert.equal(aFull.campus.invoices[0].number,"A1");
+});
+test("private chat, receipts, media upload/download, and shared links remain authorized",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),c=await login(store,"samarth");
+ const media=randomUUID(),msg=randomUUID(),bytes=Buffer.from("private attachment");
+ assert.equal((await call(store,b,{action:"media",op:"begin",id:media,name:"file.txt",mime:"application/octet-stream",size:bytes.length})).ok,true);
+ assert.equal((await call(store,b,{action:"media",op:"chunk",id:media,index:0,data:bytes.toString("base64")})).ok,true);
+ assert.equal((await call(store,b,{action:"media",op:"finish",id:media})).ok,true);
+ assert.equal((await call(store,b,{action:"mutate",table:"messages",method:"POST",row:{id:msg,recipient:"Palak",body:"private",attachment_id:media}})).ok,true);
+ assert.equal((await call(store,c,{action:"media",op:"get",id:media,index:0})).code,"forbidden");
+ const result=await call(store,a,{action:"media",op:"get",id:media,index:0});assert.equal(result.data,bytes.toString("base64"));
+ assert.equal((await call(store,c,{action:"messageSearch",query:"private"})).messages.length,0);
+ assert.equal((await call(store,a,{action:"receipt",op:"seen",ids:[msg]})).ok,true);
+ assert.ok(store.data.records.messages[0].seen_by.includes("Palak"));
+});
+test("scheduled message becomes visible after its due time without double-send",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),id=randomUUID();
+ store.data.records.scheduled=[{id,owner:"palak",recipient:"Team",body:"scheduled",at:"2023-01-01T00:00:00.000Z"}];
+ assert.equal((await run(store,{action:"salt",username:"palak"})).ok,true);
+ await call(store,a,{action:"sync",clientVersion:8,featureVersion:10});
+ assert.equal(store.data.records.messages.filter(m=>m.id===id).length,1);assert.equal(store.data.records.scheduled.length,0);
+});
+test("HTTP boundary rejects foreign origin, missing settings, bootstrap, bad action, large request",async()=>{
+ const store=new MemoryStore(),config={secret},opts={store,config};
+ assert.equal((await proxy(req({action:"sync"},"https://attacker.example"),opts)).status,403);
+ assert.equal((await proxy(req({action:"bootstrap"}),opts)).status,403);
+ assert.equal((await proxy(req({}),opts)).status,400);
+ assert.equal((await proxy(req({action:"sync",token:"a".repeat(160001)}),opts)).status,413);
+ assert.equal((await proxy(req({action:"salt",username:"palak"}),{store:null,config:null})).status,503);
+ assert.equal((await (await proxy(req({action:"salt",username:"palak"}),opts)).json()).salt,salt);
+});
+test("Supabase REST adapter uses only server API and correct RPC payload",async()=>{
+ let calls=[];const store=new SupabaseStore({url:"https://xyz.supabase.co",key:"sb_secret_test",secret},async(url,opts)=>{calls.push([url,opts]);return Response.json({initialized:true})});
+ assert.equal((await store.snapshot()).initialized,true);assert.match(calls[0][0],/\/rest\/v1\/rpc\/campus_snapshot_v1$/);
+ assert.equal(calls[0][1].headers.apikey,"sb_secret_test");assert.equal(calls[0][1].headers.Authorization,undefined);
+});
