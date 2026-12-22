@@ -130,13 +130,13 @@ input[type=file]::file-selector-button:hover{border-color:var(--cp-accent);color
 /* Same single expanding clip mask for page and a sparse, subtle particle overlay. */
 .campus-theme-reveal::view-transition-old(root),.campus-theme-reveal::view-transition-new(root){animation:none;mix-blend-mode:normal}
 .campus-theme-reveal::view-transition-old(root){z-index:1}
-.campus-theme-reveal::view-transition-new(root){z-index:2;animation:campus-reveal .72s cubic-bezier(.22,.75,.24,1) both}
+.campus-theme-reveal::view-transition-new(root){z-index:2;animation:campus-reveal 3.5s cubic-bezier(.22,.75,.24,1) both}
 @keyframes campus-reveal{from{clip-path:circle(var(--theme-start) at var(--theme-origin))}to{clip-path:circle(var(--theme-end) at var(--theme-origin))}}
 .theme-sparks{position:fixed;inset:0;z-index:1000;pointer-events:none;view-transition-name:campus-sparks}
 .theme-sparks i{position:absolute;width:var(--dot);height:var(--dot);background:#80cfc2;opacity:.52;border-radius:50%;box-shadow:0 0 4px #80cfc255}
 :root[data-theme=light] .theme-sparks i{background:#4c998a;opacity:.4}
-.campus-theme-reveal::view-transition-group(campus-sparks){z-index:3;animation:none;clip-path:circle(var(--theme-start) at var(--theme-origin));animation:campus-reveal .72s cubic-bezier(.22,.75,.24,1) both}
-.campus-theme-reveal::view-transition-new(campus-sparks){animation:campus-spark-soft .72s ease-out both;mix-blend-mode:normal}
+.campus-theme-reveal::view-transition-group(campus-sparks){z-index:3;animation:none;clip-path:circle(var(--theme-start) at var(--theme-origin));animation:campus-reveal 3.5s cubic-bezier(.22,.75,.24,1) both}
+.campus-theme-reveal::view-transition-new(campus-sparks){animation:campus-spark-soft 3.5s ease-out both;mix-blend-mode:normal}
 @keyframes campus-spark-soft{0%{opacity:.1;transform:translateY(5px)}30%{opacity:.8}100%{opacity:0;transform:translateY(-12px)}}
 @media(max-width:1100px){.brand-identity{grid-template-columns:1fr}.cpMetric{padding:12px;gap:8px}.metric-top{gap:7px}.metric-label{font-size:12px}}
 @media(max-width:760px){
