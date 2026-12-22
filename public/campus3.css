@@ -164,3 +164,40 @@ input[type=checkbox],input[type=radio]{accent-color:var(--cp-accent)}
  .brand-logo-preview .media-tile{height:60px;min-height:60px}
 }
 @media(min-width:761px) and (max-width:1000px){.brand-identity .brand-asset{grid-template-columns:72px minmax(0,1fr) auto}}
+
+/* Campus 3.1: unified native-control reset and adaptive task lanes. */
+:is(#app,#overlay) :is(input:not([type]),input:is([type=text],[type=password],[type=email],[type=tel],[type=url],[type=number],[type=search]),textarea):not(.campus-source):not([hidden]){
+ appearance:none;box-sizing:border-box;min-width:0;max-width:100%;min-height:42px;padding:10px 13px;border:1px solid var(--cp-edge);border-radius:10px;background:var(--cp-control);color:var(--ink);font:inherit;transition:border-color .18s,box-shadow .18s,background-color .18s;
+}
+:is(#app,#overlay) :is(input,textarea)::placeholder{color:var(--cp-muted);opacity:.75}
+:is(#app,#overlay) :is(input:not([type]),input:is([type=text],[type=password],[type=email],[type=tel],[type=url],[type=number],[type=search]),textarea):not(.campus-source):focus{outline:none;border-color:var(--cp-accent);box-shadow:0 0 0 3px #49b4ad20}
+:is(#app,#overlay) :is(.search,.composer) input:not([type]){background:transparent;border:0;box-shadow:none;min-height:0;padding:8px;outline:none}
+:is(#app,#overlay) :is(.search,.composer):focus-within{border-color:var(--cp-accent)}
+:is(#app,#overlay) #brand-search{flex:1 1 180px;width:100%}
+:is(#app,#overlay) .checklist-add input{flex:1 1 0;width:100%}
+:is(#app,#overlay) .checklist-add button{min-height:42px}
+:is(#app,#overlay) input:is([type=checkbox],[type=radio]):not([hidden]){
+ appearance:none;-webkit-appearance:none;box-sizing:border-box;position:relative;display:inline-grid;place-content:center;width:20px;height:20px;min-width:20px;flex:0 0 20px;margin:0;border:1px solid var(--cp-muted);border-radius:6px;background:var(--cp-control);cursor:pointer;vertical-align:middle;transition:background-color .18s,border-color .18s,box-shadow .18s;
+}
+:is(#app,#overlay) input[type=radio]:not([hidden]){border-radius:50%}
+:is(#app,#overlay) input:is([type=checkbox],[type=radio]):checked{background:var(--cp-accent);border-color:var(--cp-accent)}
+:is(#app,#overlay) input[type=checkbox]:checked::before{content:"";width:9px;height:5px;border-left:2px solid #102c28;border-bottom:2px solid #102c28;transform:translateY(-1px) rotate(-45deg)}
+:is(#app,#overlay) input[type=radio]:checked::before{content:"";width:8px;height:8px;border-radius:50%;background:#102c28}
+:is(#app,#overlay) input:is([type=checkbox],[type=radio]):focus-visible{outline:2px solid var(--cp-accent);outline-offset:3px}
+:is(#app,#overlay) input:is([type=checkbox],[type=radio]):disabled{opacity:.45;cursor:not-allowed}
+:is(#app,#overlay) .switch-row input[type=checkbox]{display:block;width:44px;height:24px;min-width:44px;flex:0 0 44px;border-radius:20px;background:var(--cp-soft);border-color:var(--cp-edge)}
+:is(#app,#overlay) .switch-row input[type=checkbox]::before{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border:0;border-radius:50%;background:var(--cp-muted);transform:none;transition:transform .22s cubic-bezier(.2,.8,.2,1),background-color .18s}
+:is(#app,#overlay) .switch-row input[type=checkbox]:checked{background:#438e85;border-color:#438e85}
+:is(#app,#overlay) .switch-row input[type=checkbox]:checked::before{transform:translateX(20px);background:#fff}
+/* Allocate lane width according to its card count, rather than empty status slots. */
+.mobile-task-group{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px}
+.mobile-task-group>.between{flex:0 0 100%;min-width:0}
+.mobile-status-group{--lane-count:1;--card-width:270px;--lane-gap:12px;flex:0 0 auto;width:min(100%,calc(var(--lane-count) * var(--card-width) + (var(--lane-count) - 1) * var(--lane-gap)));display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:var(--lane-gap);align-items:stretch}
+.mobile-status-group:has(>.mobile-task-card:nth-of-type(2)){--lane-count:2}
+.mobile-status-group:has(>.mobile-task-card:nth-of-type(3)){--lane-count:3}
+.mobile-status-group:has(>.mobile-task-card:nth-of-type(4)){--lane-count:4}
+.mobile-status-group:has(>.mobile-task-card:nth-of-type(5)){--lane-count:5}
+.mobile-status-group>h3{grid-column:1/-1;margin:0;align-self:start}
+.mobile-status-group>.mobile-task-card{margin:0;min-width:0;width:100%;height:100%;align-content:start}
+@media(max-width:760px){.mobile-task-group{gap:12px}.mobile-status-group{width:100%;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr))}}
+@media(prefers-reduced-motion:reduce){:is(#app,#overlay) input,:is(#app,#overlay) input::before,:is(#app,#overlay) textarea{transition:none!important}}
