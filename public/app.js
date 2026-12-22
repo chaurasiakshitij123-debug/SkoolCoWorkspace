@@ -25,6 +25,7 @@ const normalizeName=v=>String(v??"").trim().replace(/\s+/g," ");
 const validName=v=>/^[\p{L}][\p{L}\p{M} .'-]{1,44}$/u.test(v)&&v.toLowerCase()!=="team";
 const themeFor=n=>palette[n===ownerName?0:1+([...n.toLowerCase()].reduce((a,c)=>a+c.codePointAt(0),0)%(palette.length-1))];
 const makeMember=(n,photo="")=>({name:n,role:n===ownerName?"Admin":"Member",...themeFor(n),photo});
+const statusLabel=s=>s==="Done"?"Approved":s;
 const statuses=["To do","In progress","Review","Changes","Done"], statusColors=["#a1a7ad","#d4ad64","#91a6d7","#e2a278","#83c6a8"];
 const priorities=[{name:"This week",days:7,color:"#76c6a3"},{name:"Within 5 days",days:5,color:"#8bb4f2"},{name:"Within 3 days",days:3,color:"#e8ca68"},{name:"Next 48 hours",days:2,color:"#f3a370"},{name:"Due today",days:0,color:"#ee8590"}];
 const priorityOf=t=>priorities.find(p=>p.name===t.priority)||priorities[t.priority==="Urgent"?4:0];
@@ -51,7 +52,7 @@ const avatar=(n,sz="")=>{let photo=safePhoto(member(n).photo);return '<span clas
 const personLabel=n=>n==="Team"?"Office group":n;
 const taskPercent=t=>({ "To do":0,"In progress":20,"Review":40,"Changes":70,"Done":100 }[t.status]||0);
 const meanProgress=all=>all.length?Math.round(all.reduce((sum,t)=>sum+taskPercent(t),0)/all.length):0;
-const status=t=>'<span class="task-state"><span class="status" data-s="'+esc(t.status)+'">'+esc(t.status)+' · '+taskPercent(t)+'%</span><progress class="task-percent" aria-label="Task progress" max="100" value="'+taskPercent(t)+'"></progress></span>';
+const status=t=>'<span class="task-state"><span class="status" data-s="'+esc(t.status)+'">'+esc(statusLabel(t.status))+' · '+taskPercent(t)+'%</span><progress class="task-percent" aria-label="Task progress" max="100" value="'+taskPercent(t)+'"></progress></span>';
 const formatDate=d=>d?new Date(d.length===10?d+"T12:00:00":d).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"No deadline";
 const formatTime=d=>new Date(d).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"});
 function toast(t,opt={}){let n=typeof t==="object"?t:{title:"Campus by Skool Co.",body:String(t),...opt};const el=document.createElement("article");el.className="toast branded-toast";el.innerHTML='<div class="toast-mark">'+(n.sender&&n.sender!=="Team"?avatar(n.sender):'<img src="logo.png" alt="Campus by Skool Co.">')+'</div><div class="toast-content"><div class="toast-app">SKOOL CO. WORKSPACE</div><strong>'+esc(n.title)+'</strong><p>'+esc(n.body)+'</p>'+(n.route?'<small>Open '+(n.route.type==="chat"?"conversation":n.route.type==="task"?"task":n.route.type==="query"?"query":"notifications")+' '+icon("arrow")+'</small>':'')+'</div><button class="toast-dismiss" aria-label="Dismiss notification">'+icon("close")+'</button><div class="toast-time"></div>';
@@ -104,7 +105,7 @@ function render(){
  badgeRefresh();lastRenderedPage=page;if(page==="Chat"&&entering){initChatSignatures();let m=$(".chat-messages");if(m)m.scrollTop=m.scrollHeight;observeChatMedia()}
  if(focusSearch&&$("#work-search")){$("#work-search").focus();$("#work-search").setSelectionRange(searchCursor,searchCursor)}applyPrefs();if(enteringConversation)focusComposer()
 }
-function welcome(){started=false;lastRenderedPage="";renderedIdentity="";app.innerHTML='<main class="welcome-screen"><div class="onboard-shell"><aside class="onboard-art"><img src="logo.png" alt="Campus by Skool Co."><h1>Work together.<br><strong>Stay connected.</strong></h1><p>Tasks, team conversations and progress in one workspace.</p><div class="onboard-notes"><span>Plan the day</span><span>Review work</span><span>Mark it done</span></div><small>Campus by Skool Co. · Team Workspace</small></aside><section class="onboard-content"><h2>Hello, superhuman!</h2><p class="muted">Sign in with the username and password given by your admin, or set up your local workspace.</p><button class="button primary wide" data-act="member-login">'+icon("people")+' Employee sign in '+icon("arrow")+'</button><button class="button wide" data-act="existing">'+icon("profile")+' Sign in to existing account</button><button class="button wide" data-act="demo">Open local workspace '+icon("arrow")+'</button><p class="footer-text">Campus by Skool Co. · v1.0.0</p></section></div></main>';applyPrefs()}
+function welcome(){started=false;lastRenderedPage="";renderedIdentity="";app.innerHTML='<main class="welcome-screen"><div class="onboard-shell"><aside class="onboard-art"><img src="logo.png" alt="Campus by Skool Co."><h1>Work together.<br><strong>Stay connected.</strong></h1><p>Tasks, team conversations and progress in one workspace.</p><div class="onboard-notes"><span>Plan the day</span><span>Review work</span><span>Get it approved</span></div><small>Campus by Skool Co. · Team Workspace</small></aside><section class="onboard-content"><h2>Hello, superhuman!</h2><p class="muted">Sign in with the username and password given by your admin, or set up your local workspace.</p><button class="button primary wide" data-act="member-login">'+icon("people")+' Employee sign in '+icon("arrow")+'</button><button class="button wide" data-act="existing">'+icon("profile")+' Sign in to existing account</button><button class="button wide" data-act="demo">Open local workspace '+icon("arrow")+'</button><p class="footer-text">Campus by Skool Co. · v1.0.3</p></section></div></main>';applyPrefs()}
 function joinPage(mode="invite"){
  started=false;joinPhoto="";
  const existing=mode==="existing",admin=mode==="admin"||existing;
@@ -122,7 +123,7 @@ function joinPage(mode="invite"){
  ${admin?'<input id="join-code" name="invite" required inputmode="numeric" autocomplete="off" placeholder="Enter your 5-digit admin code">':'<textarea id="join-code" name="invite" required placeholder="Paste your private invitation code"></textarea>'}</div>
  <p id="join-error" class="error" role="alert"></p><button class="button primary wide" type="submit">${existing?'Sign in':admin?'Create / open workspace':'Join workspace'} ${icon('arrow')}</button></form>
  <div class="row onboard-alt">${state.roster.length?'<button class="button small" data-act="demo">Open saved local workspace</button>':''}${existing?'':'<button class="button small" data-act="existing">Sign in to existing account</button>'}</div>
- <p class="footer-text">Campus by Skool Co. · v1.0.0</p></section></div></main>`
+ <p class="footer-text">Campus by Skool Co. · v1.0.3</p></section></div></main>`
 }
 
 function boards(action="person-note"){
@@ -140,7 +141,7 @@ function work(){
  const groups=Object.create(null);
  for(let t of taskOrder(list)){let name=t.brand?.trim()||"Uncategorized tasks";(groups[name]??=[]).push(t)}
  let person=workMember==="All team"?"All team":workMember;
- return '<button class="button small back-button" data-act="work-board">'+icon("left")+' Team pinboard</button><div class="heading between work-person-title"><div class="row">'+(person==="All team"?"":avatar(person,"big"))+'<div><h1>'+esc(person)+'</h1><p>'+list.filter(t=>t.status!=="Done").length+' active · '+list.filter(t=>t.status==="Done").length+' completed</p></div></div>'+(true?'<button class="button primary" data-act="new-task">'+icon("plus")+' New</button>':'')+'</div><div class="filters"><div class="tabs">'+["All tasks","My tasks","Completed"].map(x=>'<button class="chip '+(workTab===x?"active":"")+'" data-act="work-tab" data-val="'+x+'">'+x+'</button>').join("")+'</div><div class="search">'+icon("search")+'<input id="work-search" placeholder="Search tasks" value="'+esc(workSearch)+'"></div></div>'+ (list.length?Object.entries(groups).map(([brand,items])=>'<section class="mobile-task-group"><div class="between"><h2>'+esc(brand)+'</h2><span class="sub">'+items.length+' tasks</span></div>'+statuses.map((statusName,i)=>{let rows=items.filter(t=>t.status===statusName);return rows.length?'<div class="mobile-status-group"><h3><i class="dot" style="background:'+statusColors[i]+'"></i> '+statusName+'</h3>'+rows.map(t=>'<button class="mobile-task-card" data-act="task" data-val="'+esc(t.id)+'"><div class="between"><span class="sub">'+esc(t.kind)+'</span>'+priorityTag(t)+'</div><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b>'+taskFocusLabel(t)+'<p>'+esc(t.description)+'</p><div class="tags">'+t.assignees.map(tag).join("")+'</div><div class="between"><span class="sub">'+icon("clock")+' '+formatDate(t.due)+'</span>'+status(t)+'</div></button>').join("")+'</div>':""}).join("")+'</section>').join(""):'<div class="blank">No current tasks</div>');
+ return '<button class="button small back-button" data-act="work-board">'+icon("left")+' Team pinboard</button><div class="heading between work-person-title"><div class="row">'+(person==="All team"?"":avatar(person,"big"))+'<div><h1>'+esc(person)+'</h1><p>'+list.filter(t=>t.status!=="Done").length+' active · '+list.filter(t=>t.status==="Done").length+' completed</p></div></div>'+(true?'<button class="button primary" data-act="new-task">'+icon("plus")+' New</button>':'')+'</div><div class="filters"><div class="tabs">'+["All tasks","My tasks","Completed"].map(x=>'<button class="chip '+(workTab===x?"active":"")+'" data-act="work-tab" data-val="'+x+'">'+x+'</button>').join("")+'</div><div class="search">'+icon("search")+'<input id="work-search" placeholder="Search tasks" value="'+esc(workSearch)+'"></div></div>'+ (list.length?Object.entries(groups).map(([brand,items])=>'<section class="mobile-task-group"><div class="between"><h2>'+esc(brand)+'</h2><span class="sub">'+items.length+' tasks</span></div>'+statuses.map((statusName,i)=>{let rows=items.filter(t=>t.status===statusName);return rows.length?'<div class="mobile-status-group"><h3><i class="dot" style="background:'+statusColors[i]+'"></i> '+statusLabel(statusName)+'</h3>'+rows.map(t=>'<button class="mobile-task-card" data-act="task" data-val="'+esc(t.id)+'"><div class="between"><span class="sub">'+esc(t.kind)+'</span>'+priorityTag(t)+'</div><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b>'+taskFocusLabel(t)+'<p>'+esc(t.description)+'</p><div class="tags">'+t.assignees.map(tag).join("")+'</div><div class="between"><span class="sub">'+icon("clock")+' '+formatDate(t.due)+'</span>'+status(t)+'</div></button>').join("")+'</div>':""}).join("")+'</section>').join(""):'<div class="blank">No current tasks</div>');
 }
 function groupFor(n){return groups.find(g=>g.id===n)}
 function messageChannel(m){return m.recipient==="Team"||m.recipient?.startsWith("group:")?m.recipient:m.sender===me()?m.recipient:m.sender}
@@ -256,10 +257,19 @@ function closeModal(){annotationState=null;if(mediaPreviewURL){URL.revokeObjectU
 const titlebar=t=>'<div class="titlebar"><h2>'+esc(t)+'</h2><button class="icon-btn" data-act="close" aria-label="Close">'+icon("close")+'</button></div>';
 function personNote(n){selectedPerson=n;let list=tasks.filter(t=>assigned(t,n)&&recentTask(t));modal(titlebar(n+"’s daily tasks")+'<div class="row" style="margin-bottom:19px">'+avatar(n)+'<div><b>'+list.filter(t=>t.status!=="Done").length+' active tasks</b><div class="sub">'+list.filter(t=>t.status==="Done").length+' completed</div></div>'+(isAdmin()?'<button class="button primary small" style="margin-left:auto" data-act="assign-person" data-val="'+esc(n)+'">'+icon("plus")+' Assign task</button>':'')+'</div>'+listTasks(list))}
 function validLink(x){if(!x)return true;try{let u=new URL(x);return ['https:','http:'].includes(u.protocol)}catch{return false}}
-function taskForm(t=null,assignee=me()){if(t&&!isAdmin())throw Error("Only admins can assign tasks.");requestAnimationFrame(renumberLinks);let selected=t?.direct||t?.assignees||[assignee];modal(titlebar(t?"Edit task":"Create a task")+'<form id="task-form" data-id="'+esc(t?.id||"")+'"><div class="field"><label>Task title</label><input name="title" required maxlength="140" value="'+esc(t?.title)+'" placeholder="e.g. Final reel changes"></div><div class="field"><label>Brand / client</label><input name="brand" maxlength="80" value="'+esc(t?.brand||"")+'" placeholder="e.g. Gambol" '+(!supportsV06()?"disabled":"")+'></div><div class="field"><label>Description</label><textarea name="description" maxlength="6000" placeholder="What needs to be done?">'+esc(t?.description)+'</textarea></div><div class="field"><div class="between"><label>Assign to</label><button type="button" class="button small" data-act="select-all">Everyone</button></div>'+groupChoice(t)+'<div class="assigns">'+employees.map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(selected.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div></div><div class="formgrid"><div class="field"><label>Deadline</label><input type="date" name="due" value="'+esc(t?.due||addDays(7))+'"></div><div class="field"><label>Status</label><select name="status">'+statuses.map(x=>'<option '+(t?.status===x?"selected":"")+'>'+x+'</option>').join("")+'</select></div></div><div class="v10-links">'+taskLinkInputs(t)+'</div><div class="row wrap"><button type="button" class="button" data-act="task-link-add" data-val="references">+ Add reference</button><button type="button" class="button" data-act="task-link-add" data-val="links">+ Add link</button></div>'+(!t?'<div class="field"><label>Bulk assignments (optional, one per line)</label><textarea name="bulk_titles" placeholder="Title | Brand | YYYY-MM-DD | Employee names, comma-separated (or title only)"></textarea></div>':"")+(!t?mediaPicker():attachmentHTML(t.attachment))+'<div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">'+icon("check")+(t?" Save changes":" Create task")+'</button></div></form>')}
+function taskForm(t=null,assignee=me()){if(t&&!isAdmin())throw Error("Only admins can assign tasks.");requestAnimationFrame(renumberLinks);let selected=t?.direct||t?.assignees||[assignee];modal(titlebar(t?"Edit task":"Create a task")+'<form id="task-form" data-id="'+esc(t?.id||"")+'"><div class="field"><label>Task title</label><input name="title" required maxlength="140" value="'+esc(t?.title)+'" placeholder="e.g. Final reel changes"></div><div class="field"><label>Brand / client</label><input name="brand" maxlength="80" value="'+esc(t?.brand||"")+'" placeholder="e.g. Gambol" '+(!supportsV06()?"disabled":"")+'></div><div class="field"><label>Description</label><textarea name="description" maxlength="6000" placeholder="What needs to be done?">'+esc(t?.description)+'</textarea></div><div class="field"><div class="between"><label>Assign to</label><button type="button" class="button small" data-act="select-all">Everyone</button></div>'+groupChoice(t)+'<div class="assigns">'+employees.map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(selected.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div></div><div class="formgrid"><div class="field"><label>Deadline</label><input type="date" name="due" value="'+esc(t?.due||addDays(7))+'"></div><div class="field"><label>Status</label><select name="status">'+statuses.map(x=>'<option value="'+x+'" '+(t?.status===x?"selected":"")+'>'+statusLabel(x)+'</option>').join("")+'</select></div></div><div class="v10-links">'+taskLinkInputs(t)+'</div><div class="row wrap"><button type="button" class="button" data-act="task-link-add" data-val="references">+ Add reference</button><button type="button" class="button" data-act="task-link-add" data-val="links">+ Add link</button></div>'+(!t?'<div class="field"><label>Bulk assignments (optional, one per line)</label><textarea name="bulk_titles" placeholder="Title | Brand | YYYY-MM-DD | Employee names, comma-separated (or title only)"></textarea></div>':"")+(!t?mediaPicker():attachmentHTML(t.attachment))+'<div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">'+icon("check")+(t?" Save changes":" Create task")+'</button></div></form>')}
 function canManage(t){return isAdmin()}
 function canUpdate(t){return canManage(t)||t.assignees.includes(me())}
-function taskDetail(id){let t=tasks.find(x=>x.id===id);if(!t){toast("Task no longer exists");closeModal();return}let editable=canUpdate(t);modal(titlebar(t.title)+'<div class="assign-detail"><div><small class="sub">Assigned to</small><div class="tags">'+t.assignees.map(tag).join("")+'</div></div>'+(canManage(t)?'<button class="button small" data-act="reassign" data-val="'+id+'">'+icon("people")+' Change assignees</button>':"")+'</div><div class="row wrap task-detail-state" style="margin:13px 0">'+priorityTag(t)+status(t)+'</div><div class="callout">'+(t.brand?esc(t.brand)+' · ':"")+esc(t.kind)+' · '+esc(priorityOf(t).name)+' priority · Due '+formatDate(t.due)+' · Assigned by '+esc(t.created_by)+'</div>'+deadlineForm(t)+'<p style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(t.description||"No description.")+'</p>'+attachmentHTML(t.attachment)+taskWorkflowHTML(t)+(editable&&!(supportsV09()&&t.approval?.status==="Pending")?'<form id="task-update" data-id="'+id+'"><div class="formgrid"><div class="field"><label>Status</label><select name="status">'+statuses.map(s=>'<option '+(t.status===s?"selected":"")+'>'+s+'</option>').join("")+'</select></div><div class="field"><label>Work / Drive link</label><input name="link" type="url" value="'+esc(t.link)+'" placeholder="https://drive.google.com/…"></div></div><div class="row wrap"><button class="button small">Save status / link</button><button type="button" class="button primary small" data-act="complete" data-val="'+id+'">'+icon("check")+' '+(t.status==="Done"?"Reopen task":supportsV09()?"Submit for approval":"Mark as done")+'</button><button type="button" class="button small" data-act="review" data-val="'+id+'">Request changes</button></div></form>':'')+taskLinkDisplay(t)+(t.link&&!t.links?.length?'<p><button class="link" data-act="open-link" data-val="'+esc(t.link)+'">'+icon("link")+' Open shared link</button></p>':'')+'<h3>Comments & revisions</h3>'+comments.filter(c=>c.task_id===id).sort((a,b)=>a.created_at.localeCompare(b.created_at)).map(c=>'<div class="comment"><small>'+esc(c.author)+' · '+formatDate(c.created_at)+' · '+formatTime(c.created_at)+'</small>'+esc(c.body)+attachmentHTML(c.attachment)+'</div>').join("")+'<form id="comment-form" data-id="'+id+'"><div class="field"><textarea name="body" maxlength="3000" placeholder="Add a comment or revision request…"></textarea></div>'+mediaPicker()+'<div class="actions"><button class="button primary small">Add comment</button></div></form>'+(canManage(t)?'<div class="actions"><button class="button small" data-act="edit-task" data-val="'+id+'">'+icon("edit")+' Edit task</button><button class="button danger small" data-act="delete-task" data-val="'+id+'">Delete</button></div>':'')+(selectedPerson?'<button class="button small" data-act="person-note" data-val="'+esc(selectedPerson)+'">'+icon("left")+' Back to notes</button>':''))
+function taskDetail(id){
+ const t=tasks.find(x=>x.id===id);
+ if(!t){toast("Task no longer exists");closeModal();return}
+ const editable=canUpdate(t),pending=t.approval?.status==="Pending",old=comments.filter(c=>c.task_id===id).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+ modal(titlebar(t.title)+'<div class="assign-detail"><div><small class="sub">Assigned to</small><div class="tags">'+t.assignees.map(tag).join("")+'</div></div>'+(canManage(t)?'<button class="button small" data-act="reassign" data-val="'+id+'">'+icon("people")+' Change assignees</button>':"")+'</div><div class="row wrap task-detail-state">'+priorityTag(t)+status(t)+'</div><div class="callout">'+esc([t.brand,t.kind,"Due "+formatDate(t.due),"Assigned by "+t.created_by].filter(Boolean).join(" · "))+'</div>'+deadlineForm(t)+(t.description?'<p class="cpDescription">'+esc(t.description)+'</p>':"")+attachmentHTML(t.attachment)+
+ (editable&&!pending?'<form id="task-update" data-id="'+id+'"><div class="formgrid"><div class="field"><label>Status</label><select name="status">'+statuses.filter(x=>x!=="Done"||isAdmin()||t.status==="Done"||supportsV09()).map(x=>'<option value="'+x+'" '+(t.status===x?"selected":"")+'>'+statusLabel(x)+'</option>').join("")+'</select></div><div class="field"><label>Work / Drive link</label><input name="link" type="url" value="'+esc(t.link)+'" placeholder="https://drive.google.com/…"></div></div><div class="actions"><button class="button small">Save status / link</button></div></form>':"")+
+ taskLinkDisplay(t)+(t.link&&!t.links?.length?'<p><button class="link" data-act="open-link" data-val="'+esc(t.link)+'">'+icon("link")+' Open shared link</button></p>':"")+
+ '<section class="revision-checklist" data-task="'+esc(id)+'" data-signature="'+esc(JSON.stringify([t.checklistVersion||0,t.status,canUpdate(t)]))+'">'+checklistHTML(t)+'</section>'+taskWorkflowHTML(t)+
+ (old.length?'<details class="task-history"><summary>Previous activity &amp; attachments</summary>'+old.map(c=>'<div class="comment"><small>'+esc(c.author)+' · '+formatDate(c.created_at)+'</small>'+esc(c.body)+attachmentHTML(c.attachment)+'</div>').join("")+'</details>':"")+
+ (canManage(t)?'<div class="actions"><button class="button small" data-act="edit-task" data-val="'+id+'">'+icon("edit")+' Edit task</button><button class="button danger small" data-act="delete-task" data-val="'+id+'">Delete</button></div>':"")+(selectedPerson?'<button class="button small" data-act="person-note" data-val="'+esc(selectedPerson)+'">'+icon("left")+' Back to notes</button>':""));
 }
 function connectionForm(){modal(titlebar("Connect Google workspace")+`<div class="callout">One-time setup in your existing Google account. Deploy the included Apps Script, then paste its /exec URL here. Never enter your Google password. <button class="link" type="button" data-act="open-link" data-val="https://script.google.com/home">Open Google Apps Script</button></div><form id="connect-form"><div class="field"><label>Google web app URL</label><input name="url" required type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(isGoogleURL(state.cloud.url)?state.cloud.url:"")}"></div><div class="field"><label>Admin username</label><input name="username" value="palak" readonly></div><div class="field"><label>Campus by Skool Co. admin password</label><input name="password" type="password" required minlength="8" maxlength="64" autocomplete="current-password" placeholder="Your workspace password (not Gmail)"></div><div class="field"><label>One-time setup code (first connection only)</label><input name="bootstrap" type="password" autocomplete="off" placeholder="From initializeWorkspace execution log"></div><p class="error" id="connection-error"></p><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">Connect & sign in</button></div></form>`,true)}
 
@@ -360,8 +370,8 @@ let lastSyncAttempt=0;
 async function pull(initial=false){if(!cloud||syncing||historyLoading)return;syncing=true;lastSyncAttempt=Date.now();try{
  let p,t,c,m,q=[],cal=[];const current=cloud;if(cloud.provider==="google"){await refreshSession();const periodic=Date.now()-lastFullSync>120000;let j=await googleCall({action:"sync",revision:initial||periodic?null:googleRevision,snapshot:initial?"":syncSnapshot,historyIDs:[...historyIDs],delta:2,clientVersion:8,featureVersion:10,channel:page==="Chat"?chatWith:""});if(cloud!==current)return;if(!j.unchanged){try{j=assembleSnapshot(j);lastFullSync=Date.now()}catch(e){syncSnapshot="";syncBaseline=null;googleRevision=null;throw e}}const onlineBefore=cloudHealthy;cloudHealthy=true;const prevVersion=apiVersion;apiVersion=j.apiVersion||5;if(!j.unchanged){const self=j.profiles?.find(x=>x.name===cloud.name);if(self&&self.role!==cloud.role){cloud.role=self.role;renderedIdentity=""}campus=j.campus||{};brands=j.brands||[];scheduled=j.scheduled||[];remoteOlder=j.older||{};}presence=j.presence||{};updatePresence();typingNames=Array.isArray(j.typing)?j.typing:[];updateTyping();if(j.unchanged){if(page==="Chat"&&supportsV10())queueReceipts();checkDueReminders();if(started&&(!onlineBefore||prevVersion!==apiVersion))render();return}googleRevision=j.revision;[p,t,c,m]=[j.profiles,j.tasks,j.comments,j.messages];q=Array.isArray(j.queries)?j.queries:[];cal=Array.isArray(j.calendar)?j.calendar:[];hiddenChats=new Set(j.hiddenChats||[]);groups=Array.isArray(j.groups)?j.groups:[];stars=new Set(Array.isArray(j.stars)?j.stars:[]);calendarRules=Array.isArray(j.calendarRules)?j.calendarRules:[];ownMobile=j.mobile||"";if(![p,t,c,m].every(Array.isArray))throw Error("Invalid sync response")}else{[p,t,c,m]=await Promise.all([api("profiles","GET",null,"select=name,role,photo,username,active,removed"),api("tasks","GET",null,"select=*&order=created_at.desc"),api("task_comments","GET",null,"select=*&order=created_at.asc"),api("messages","GET",null,"select=*&order=created_at.desc&limit=1000")]);}
  if(!cloud)return;cloudProfiles=p;let mapped=p.filter(x=>x.active!==false&&!x.removed).map(x=>({...makeMember(x.name,x.photo),...x}));if(!mapped.find(x=>x.name===cloud.name)){if(!initial&&cloud.username){await forceMemberSignOut();return}throw Error("This account is not an approved workspace member.");}let oldTasks=tasks;const oldTaskById=new Map(oldTasks.map(t=>[t.id,t]));const incoming=m.filter(x=>x.sender!==me()&&!x.deleted&&!seenIDs.has(x.id));let newTasks=t.filter(x=>x.assignees.includes(me())&&!oldTaskById.get(x.id)?.assignees.includes(me())&&x.created_by!==me());let changed=t.filter(x=>{let old=oldTaskById.get(x.id);return old&&old.status!==x.status&&(x.created_by===me()||x.assignees.includes(me()))});
- const oldQueries=queries,oldCal=calendarEntries;const different=true;employees=mapped;tasks=t;comments=c;messages=m;queries=q;calendarEntries=cal;for(const entry of m)outbox.delete(entry.id);if(mediaCache.size){const accessible=new Set([...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).map(a=>a.id));for(const [id,cached] of mediaCache)if(!accessible.has(id)){URL.revokeObjectURL(cached.url);mediaCache.delete(id)}}const wasOnline=cloudHealthy;cloudHealthy=true;
- for(const x of m)seenIDs.add(x.id);if(!initial){for(const event of cal){let prev=oldCal.find(x=>x.id===event.id);if(event.kind==="leave"&&!prev&&event.author!==me()&&isAdmin()&&event.status==="Pending")notify("New leave request",event.author+" · "+formatDate(event.start),{type:"calendar",id:event.id},event.author);else if(event.kind==="leave"&&prev&&prev.status!==event.status&&event.author===me()&&event.updated_by!==me())notify("Leave "+event.status.toLowerCase(),formatDate(event.start),{type:"calendar",id:event.id});}for(const item of q){const previous=oldQueries.find(x=>x.id===item.id),last=item.events?.at(-1);if((!previous&&item.author!==me()&&isAdmin())||(previous&&item.updated_at!==previous.updated_at&&last?.author!==me()))notify(previous?"Query updated":"New task query",item.task_title,{type:"query",id:item.id},last?.author||item.author)}incoming.forEach(x=>notify(groupFor(x.recipient)?groupFor(x.recipient).name+" · "+x.sender:"Message from "+x.sender,(x.body||x.attachment?.name||"Attachment").slice(0,160),{type:"chat",channel:messageChannel(x)},x.sender));newTasks.forEach(x=>notify("New assigned task",x.title,{type:"task",id:x.id},x.created_by));changed.forEach(x=>notify("Task updated",x.title+" · "+x.status,{type:"task",id:x.id}));for(const x of t){const prev=oldTaskById.get(x.id);if(prev&&(prev.due||null)!==(x.due||null)&&x.deadlineBy!==me()&&(isAdmin()||x.assignees.includes(me())||x.created_by===me()))notify("Deadline changed",x.title+" · "+formatDate(x.due),{type:"task",id:x.id},x.deadlineBy||"")}}
+ const oldQueries=queries,oldCal=calendarEntries;const different=true;employees=mapped;tasks=t;comments=c;messages=m;refreshChecklist();queries=q;calendarEntries=cal;for(const entry of m)outbox.delete(entry.id);if(mediaCache.size){const accessible=new Set([...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).map(a=>a.id));for(const [id,cached] of mediaCache)if(!accessible.has(id)){URL.revokeObjectURL(cached.url);mediaCache.delete(id)}}const wasOnline=cloudHealthy;cloudHealthy=true;
+ for(const x of m)seenIDs.add(x.id);if(!initial){for(const event of cal){let prev=oldCal.find(x=>x.id===event.id);if(event.kind==="leave"&&!prev&&event.author!==me()&&isAdmin()&&event.status==="Pending")notify("New leave request",event.author+" · "+formatDate(event.start),{type:"calendar",id:event.id},event.author);else if(event.kind==="leave"&&prev&&prev.status!==event.status&&event.author===me()&&event.updated_by!==me())notify("Leave "+event.status.toLowerCase(),formatDate(event.start),{type:"calendar",id:event.id});}for(const item of q){const previous=oldQueries.find(x=>x.id===item.id),last=item.events?.at(-1);if((!previous&&item.author!==me()&&isAdmin())||(previous&&item.updated_at!==previous.updated_at&&last?.author!==me()))notify(previous?"Query updated":"New task query",item.task_title,{type:"query",id:item.id},last?.author||item.author)}incoming.forEach(x=>notify(groupFor(x.recipient)?groupFor(x.recipient).name+" · "+x.sender:"Message from "+x.sender,(x.body||x.attachment?.name||"Attachment").slice(0,160),{type:"chat",channel:messageChannel(x)},x.sender));newTasks.forEach(x=>notify("New assigned task",x.title,{type:"task",id:x.id},x.created_by));changed.forEach(x=>notify("Task updated",x.title+" · "+statusLabel(x.status),{type:"task",id:x.id}));for(const x of t){const prev=oldTaskById.get(x.id);if(prev&&(prev.due||null)!==(x.due||null)&&x.deadlineBy!==me()&&(isAdmin()||x.assignees.includes(me())||x.created_by===me()))notify("Deadline changed",x.title+" · "+formatDate(x.due),{type:"task",id:x.id},x.deadlineBy||"")}}
  if(!initial)approvalNotifications(oldTasks,t);if(supportsV10())queueReceipts();checkDueReminders();
  if(started&&(different||!wasOnline)){if(activeModal)refreshAfterModal=true;else render();}
  }catch(e){if(initial)throw e;if(e.code==="unauthorized"&&cloud?.provider==="google"){await forceMemberSignOut();return}if(cloudHealthy){cloudHealthy=false;toast("Cloud connection interrupted. Retrying…");if(started&&!activeModal)render()}}finally{syncing=false;lastSyncAttempt=Date.now()}}
@@ -372,7 +382,7 @@ async function mutate(table,method,row,id){if(cloud){if(cloud.provider==="google
  let key={tasks:"tasks",task_comments:"comments",messages:"messages"}[table],list=state[key],before=id?list.find(x=>x.id===id):null;
  if(table==="messages"&&method==="POST")queueLocal("Message from "+row.sender,row.body.slice(0,160),{type:"chat",channel:row.recipient==="Team"?"Team":row.sender},row.sender,row.recipient==="Team"?state.roster:[row.recipient]);
  if(table==="tasks"&&method==="POST")queueLocal("New assigned task",row.title,{type:"task",id:row.id},row.created_by,row.assignees);
- if(table==="tasks"&&method==="PATCH"&&before){if(row.assignees)queueLocal("New assigned task",before.title,{type:"task",id:before.id},me(),row.assignees.filter(n=>!before.assignees.includes(n)));if(row.status&&row.status!==before.status)queueLocal("Task updated",before.title+" · "+row.status,{type:"task",id:before.id},me(),[before.created_by,...before.assignees])}
+ if(table==="tasks"&&method==="PATCH"&&before){if(row.assignees)queueLocal("New assigned task",before.title,{type:"task",id:before.id},me(),row.assignees.filter(n=>!before.assignees.includes(n)));if(row.status&&row.status!==before.status)queueLocal("Task updated",before.title+" · "+statusLabel(row.status),{type:"task",id:before.id},me(),[before.created_by,...before.assignees])}
  if(method==="POST")list.unshift(row);else if(method==="PATCH"){let i=list.findIndex(x=>x.id===id);if(i>=0)list[i]={...list[i],...row}}else if(method==="DELETE"){state[key]=list.filter(x=>x.id!==id);if(table==="tasks")state.comments=state.comments.filter(c=>c.task_id!==id)}localData();save()}
 function rerender(){if(started)render()}
 // V0.9: shared, lightweight chat and task UI.
@@ -407,7 +417,7 @@ function approvalNotifications(oldTasks,newTasks){
 function taskWorkflowHTML(t){
  if(!supportsV09())return "";
  const a=t.approval,allowed=canUpdate(t),pending=a?.status==="Pending";
- return '<section class="workflow"><div class="between"><b>Approval &amp; priority</b>'+taskFocusLabel(t)+'</div>'+
+ return '<section class="workflow"><div class="between"><b>Approval</b>'+taskFocusLabel(t)+'</div>'+
  (a?'<div class="approval-state" data-approval="'+esc(a.status)+'"><b>'+esc(a.status)+'</b><small>'+esc(a.by)+(a.decided_by?' · reviewed by '+esc(a.decided_by):' · submitted '+formatDate(a.at))+'</small></div>':"")+
  '<div class="row wrap">'+(allowed&&t.status!=="Done"&&!pending?'<button class="button primary small" data-act="task-submit" data-val="'+t.id+'">Submit for approval</button>':"")+
  (pending&&isAdmin()?['approve','changes','reject'].map(op=>'<button class="button '+(op==="approve"?"primary":op==="reject"?"danger":"")+' small" data-act="task-decision" data-val="'+t.id+'" data-operation="'+op+'">'+({approve:"Approve",changes:"Request changes",reject:"Reject"}[op])+'</button>').join(""):"")+
@@ -422,7 +432,7 @@ function taskActionMenu(id){
 function taskSubmitForm(id,op="submit"){
  const t=tasks.find(x=>x.id===id);if(!t)throw Error("Task unavailable");
  const title=({submit:"Submit work for approval",approve:"Approve completed work",changes:"Request changes",reject:"Reject submission"})[op];
- modal(titlebar(title)+'<p class="sub">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="task-approval-form" data-id="'+esc(id)+'" data-operation="'+op+'">'+(op==="submit"?'<div class="field"><label>Work / Drive link</label><input name="link" type="url" value="'+esc(t.link||"")+'" placeholder="https://…"></div>':"")+'<div class="field"><label>'+ (op==="submit"?"Submission notes":"Review comments")+'</label><textarea name="comment" maxlength="2000"></textarea></div>'+(op==="submit"?mediaPicker():"")+'<div class="actions"><button type="button" class="button" data-act="task" data-val="'+esc(id)+'">Back</button><button class="button '+(op==="reject"?"danger":"primary")+'">'+esc(title)+'</button></div></form>',true)
+ modal(titlebar(title)+'<p class="sub">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="task-approval-form" data-id="'+esc(id)+'" data-operation="'+op+'">'+(op==="submit"?'<div class="field"><label>Work / Drive link</label><input name="link" type="url" value="'+esc(t.link||"")+'" placeholder="https://…"></div>':"")+'<div class="field"><label>'+ (op==="submit"?"Submission notes":op==="approve"?"Approval note (optional)":"Revision items (one per line)")+'</label><textarea name="comment" maxlength="2000"></textarea></div>'+(op==="submit"?mediaPicker():"")+'<div class="actions"><button type="button" class="button" data-act="task" data-val="'+esc(id)+'">Back</button><button class="button '+(op==="reject"?"danger":"primary")+'">'+esc(title)+'</button></div></form>',true)
 }
 function taskTransferForm(id){const t=tasks.find(x=>x.id===id);if(!t||!canUpdate(t))throw Error("Task transfer is not permitted");modal(titlebar("Transfer task")+'<p class="sub">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="task-transfer-form" data-id="'+esc(id)+'"><div class="assigns">'+employees.map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(t.assignees.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div><div class="actions"><button type="button" class="button" data-act="task" data-val="'+esc(id)+'">Cancel</button><button class="button primary">Transfer</button></div></form>',true)}
 function taskShareForm(id){const t=tasks.find(x=>x.id===id);if(!t)throw Error("Task unavailable");modal(titlebar("Share task in chat")+'<p>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="task-share-form" data-id="'+esc(id)+'"><div class="field"><label>Conversation</label><select name="recipient">'+channels().map(n=>'<option value="'+esc(n)+'">'+esc(channelName(n))+'</option>').join("")+'</select></div><div class="actions"><button class="button primary">Share task</button></div></form>',true)}
@@ -686,8 +696,8 @@ case "hide-confirm":case "unhide-chat":{
  closeModal();chatInfo=false;replyTo="";chatWith=hide?(channels().find(n=>!hiddenChats.has(n))||val):val;mobileChatOpen=!hide;render();if(!hide)focusComposer();break}
 case "channel":stopTyping();chatWith=val;replyTo="";chatInfo=false;typingNames=[];mobileChatOpen=true;render();queueReceipts();focusComposer();break;
 case "chat-back":chatInfo=false;mobileChatOpen=false;render();break;
-case "theme-toggle":setTheme(themeMode()==="dark"?"light":"dark");break;
-case "theme-set":setTheme(val);break;
+case "theme-toggle":animateCampusTheme(themeMode()==="dark"?"light":"dark",b);break;
+case "theme-set":animateCampusTheme(val,b);break;
 case "profile-tab":profileTab=val;render();break;
 case "profile-settings":page="Profile";profileTab="Preferences";render();break;
 case "notifications":showNotifications();break;
@@ -695,8 +705,8 @@ case "clear-notifications":notifications=[];if(!cloud){state.notifications=state
 case "notification-open":{let n=notifications.find(x=>x.id===val);if(n?.route)openRoute(n.route);break}
 case "test-notify":notify("Workspace notification","Notifications are ready. Click to view your activity.",{type:"notifications"});render();break;
 case "select-all":{let all=[...overlay.querySelectorAll('input[name="assignee"]')],checked=all.every(x=>x.checked);all.forEach(x=>x.checked=!checked);break}
-case "complete":{let t=tasks.find(x=>x.id===val);if(!t||!canUpdate(t))throw Error("You cannot edit this task.");if(supportsV09()&&t.status!=="Done"){taskSubmitForm(val);break}await mutate("tasks","PATCH",{status:t.status==="Done"?"To do":"Done"},val);taskDetail(val);render();if(t.status!=="Done"){overlay.querySelector(".status[data-s=Done]")?.classList.add("complete-pop");toast({title:"Task completed",body:t.title,route:{type:"task",id:val}})}else toast("Task reopened");break}
-case "review":{let t=tasks.find(x=>x.id===val);if(!t||!canUpdate(t))throw Error("You cannot edit this task.");if(supportsV09()&&t.approval?.status==="Pending"){if(!isAdmin())throw Error("Awaiting admin approval");taskSubmitForm(val,"changes");break}await mutate("tasks","PATCH",{status:"Changes"},val);taskDetail(val);render();toast("Changes requested — add details below.");overlay.querySelector('#comment-form textarea')?.focus();break}
+case "complete":{let t=tasks.find(x=>x.id===val);if(!t||!canUpdate(t))throw Error("You cannot edit this task.");if(supportsV09()&&t.status!=="Done"){taskSubmitForm(val);break}await mutate("tasks","PATCH",{status:t.status==="Done"?"To do":"Done"},val);taskDetail(val);render();if(t.status!=="Done"){overlay.querySelector(".status[data-s=Done]")?.classList.add("complete-pop");toast({title:"Task approved",body:t.title,route:{type:"task",id:val}})}else toast("Task reopened");break}
+case "review":{let t=tasks.find(x=>x.id===val);if(!t||!canUpdate(t))throw Error("You cannot edit this task.");if(supportsV09()&&t.approval?.status==="Pending"){if(!isAdmin())throw Error("Awaiting admin approval");taskSubmitForm(val,"changes");break}await mutate("tasks","PATCH",{status:"Changes"},val);taskDetail(val);render();toast("Changes requested — add revision items below.");overlay.querySelector('.checklist-add input')?.focus();break}
 case "delete-task":{let t=tasks.find(x=>x.id===val);if(!t||!canManage(t))throw Error("You cannot delete this task.");modal(titlebar("Delete this task?")+'<p>This removes the task and its comments.</p><div class="actions"><button class="button" data-act="task" data-val="'+val+'">Cancel</button><button class="button danger" data-act="confirm-delete" data-val="'+val+'">Delete permanently</button></div>',true);break}
 case "confirm-delete":await mutate("tasks","DELETE",null,val);closeModal();render();toast("Task deleted");break;
 case "open-link":if(!validLink(val))throw Error("Invalid link");if(window.nativeOpen)await window.nativeOpen(val);else window.open(val,"_blank","noopener,noreferrer");break;
@@ -723,7 +733,7 @@ if(f.id==="reassign-form"){let t=tasks.find(x=>x.id===id),names=fd.getAll("assig
 if(f.id==="query-form"||f.id==="query-reply-form"){let body=String(fd.get("body")||"").trim(),attachment_id=await uploadMedia(f);if(!body&&!attachment_id)throw Error("Enter a question or attach media.");let qid=f.id==="query-form"?uid():id;await sendQuery({op:f.id==="query-form"?"create":"reply",id:qid,task_id:String(fd.get("task_id")||""),body,attachment_id});queryDetail(qid);render();toast("Query sent");return}
 if(f.id==="calendar-form"){const start=String(fd.get("start")),end=String(fd.get("end"));if(!start||!end||end<start)throw Error("Choose a valid date range.");await calendarSend({op:"create",id:uid(),kind:f.dataset.kind,time:fd.get("time"),assigned:fd.get("assigned"),start,end,title:String(fd.get("title")||""),reason:String(fd.get("reason")||"")});calendarDay=start;calendarMonth=new Date(start+"T12:00:00");calendarMonth.setDate(1);closeModal();render();toast(f.dataset.kind==="leave"?"Leave request sent":"Office event added");return}
 if(f.id==="task-form"){let names=fd.getAll("assignee");if(!names.length&&!fd.get("groupId"))throw Error("Choose at least one employee.");let row={groupId:fd.get("groupId")||"",title:String(fd.get("title")).trim(),description:String(fd.get("description")).trim(),kind:tasks.find(t=>t.id===id)?.kind||"Task",brand:String(fd.get("brand")||"").trim(),priority:tasks.find(t=>t.id===id)?.priority||"This week",assignees:names,due:fd.get("due")||null,status:String(fd.get("status")),link:fd.getAll("links").map(x=>String(x).trim()).filter(Boolean)[0]||"",references:fd.getAll("references").map(x=>String(x).trim()).filter(Boolean),links:fd.getAll("links").map(x=>String(x).trim()).filter(Boolean)};if(!supportsV10()){delete row.references;delete row.links;}if(!row.title)throw Error("Enter a task title.");if(!validLink(row.link)||[...(row.links||[]),...(row.references||[])].some(x=>!validLink(x)))throw Error("Enter a valid work link.");const bulk=String(fd.get("bulk_titles")||"").split(/\n/).map(x=>x.trim()).filter(Boolean).map(line=>{const [title,brand,due,people,...extra]=line.split("|").map(x=>x.trim());const assignees=people?people.split(",").map(x=>x.trim()):row.assignees;if(extra.length||!title||title.length>140||(brand||"").length>80||(due&&!/^\d{4}-\d{2}-\d{2}$/.test(due))||assignees.some(n=>!employees.some(p=>p.name===n)))throw Error("Invalid bulk task: "+title);return {...row,title,brand:brand||row.brand,due:due||row.due,assignees}});if(bulk.length>20)throw Error("Maximum 20 additional tasks");if(id){let t=tasks.find(x=>x.id===id);if(!canManage(t))throw Error("Only the creator or admin may change assignment.");await mutate("tasks","PATCH",row,id)}else {id=uid();const attachment_id=await uploadMedia(f);await mutate("tasks","POST",{...row,attachment_id,id,created_by:me(),created_at:now()});for(const item of bulk){await mutate("tasks","POST",{...item,id:uid(),created_by:me(),created_at:now()})}}closeModal();render();toast("Task saved");return}
-if(f.id==="task-update"){let status=String(fd.get("status")),link=String(fd.get("link")).trim();if(supportsV09()&&status==="Done"&&tasks.find(t=>t.id===id)?.status!=="Done"){taskSubmitForm(id);const input=$("#task-approval-form [name=link]");if(input)input.value=link;return}if(!validLink(link))throw Error("Enter a valid link");await mutate("tasks","PATCH",{status,link},id);taskDetail(id);render();toast("Task updated");return}
+if(f.id==="task-update"){let status=String(fd.get("status")),link=String(fd.get("link")).trim();if(supportsV09()&&!isAdmin()&&status==="Done"&&tasks.find(t=>t.id===id)?.status!=="Done"){taskSubmitForm(id);const input=$("#task-approval-form [name=link]");if(input)input.value=link;return}if(!validLink(link))throw Error("Enter a valid link");if(status==="Done"&&(tasks.find(t=>t.id===id)?.checklist||[]).some(x=>!x.done))throw Error("Finish every checklist item before approval.");await mutate("tasks","PATCH",{status,link},id);taskDetail(id);render();toast("Task updated");return}
 if(f.id==="comment-form"){let body=String(fd.get("body")).trim();let attachment_id=await uploadMedia(f);if(!body&&!attachment_id)throw Error("Write a comment or attach media.");await mutate("task_comments","POST",{id:uid(),task_id:id,author:me(),body,attachment_id,created_at:now()});taskDetail(id);toast("Comment added");return}
 if(f.id==="chat-form"&&supportsV09()){
  const body=String(fd.get("body")||"").trim(),d=batchFiles.get(f),files=d?.files||[...(f.elements.media?.files||[])],mode=d?.mode||(f.elements.media?.dataset.document==="yes"?"document":"media"),recipient=chatWith;
@@ -932,8 +942,18 @@ function renumberLinks(){for(const k of ["references","links"]){const rows=[...d
 function addTaskLink(k){if(!["references","links"].includes(k))return;$(".v10-links").insertAdjacentHTML("beforeend",taskLinkRow(k));renumberLinks();$(".v10-links .v10-link-row:last-child input").focus()}
 function taskLinkDisplay(t){return ["references","links"].map(k=>(t[k]||[]).map((url,i)=>'<p><button class="link" data-act="open-link" data-val="'+esc(url)+'">'+(k==="references"?"Reference":"Link")+((t[k]||[]).length>1?" "+(i+1):"")+' · '+esc(url)+'</button></p>').join("")).join("")}
 function brandLibrary(){if(!supportsV10())return toast("Update backend to v1.0 first");modal(titlebar("Brand Library")+'<div class="row"><input id="brand-search" placeholder="Search brands"><button class="button primary" data-act="brand-edit">+ Add details</button></div><div id="brand-results">'+brandRows("")+'</div>');observeChatMedia()}
-function brandRows(q){let last="";return [...brands].filter(b=>b.name.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name)).map(b=>{const letter=b.name[0].toUpperCase(),heading=letter!==last?'<h3>'+esc(letter)+'</h3>':"";last=letter;return heading+'<section class="panel v10-brand"><div class="between"><b>'+esc(b.name)+'</b>'+((isAdmin()||b.owner===cloud.username)?'<button class="button small" data-act="brand-edit" data-val="'+esc(b.id)+'">Edit</button><button class="button small danger" data-act="brand-delete" data-val="'+esc(b.id)+'">Remove</button>':"")+'</div><div class="row wrap">'+(b.colors||[]).map(c=>'<button class="v10-color" data-act="copy-color" data-val="'+esc(c)+'"><i style="background:'+esc(c)+'"></i>'+esc(c)+'</button>').join("")+'</div><div class="batch-media">'+(b.logos||[]).map(chatAttachment).join("")+'</div>'+brandGuide(b)+'</section>'}).join("")||'<div class="blank">No brands found</div>'}
-function brandEditor(id){if(!supportsV10())return toast("Update backend first");const b=brands.find(x=>x.id===id);modal(titlebar(b?"Edit brand":"Add brand details")+'<form id="v10-brand-form" data-id="'+esc(id||uid())+'"><div class="field"><label>Brand name</label><input name="name" required maxlength="100" value="'+esc(b?.name||"")+'"></div>'+guideInputs(b)+'<div class="field"><label>HEX colours (one per line)</label><textarea name="colors" id="brand-colors" placeholder="#49B4AD">'+esc((b?.colors||[]).join("\n"))+'</textarea><input type="color" id="brand-color-picker" value="#49b4ad"><label>Extract colours from an image</label><input type="file" id="brand-extract" accept="image/*"></div><div class="field"><label>Add logo images (up to 4 total)</label><input type="file" name="logos" multiple accept="image/png,image/jpeg,image/webp,image/gif"></div>'+ (b?.logos||[]).map(a=>'<label class="row"><input type="checkbox" name="remove_logo" value="'+esc(a.id)+'"> Remove '+esc(a.name)+'</label>').join("")+''+customEditor(b)+'<small class="media-progress"></small><div class="actions"><button class="button primary">Save brand</button></div></form>')}
+function brandRows(q){
+ let letter="";
+ return [...brands].filter(b=>b.name.toLowerCase().includes(q.toLowerCase())).sort((a,b)=>a.name.localeCompare(b.name)).map(b=>{
+  const next=b.name[0].toUpperCase(),heading=next!==letter?'<h3 class="brand-letter">'+esc(next)+'</h3>':"";letter=next;
+  return heading+'<section class="panel brand-card"><header class="between"><div><h3>'+esc(b.name)+'</h3>'+(b.guide?.description?'<p class="sub cpDescription">'+esc(b.guide.description)+'</p>':"")+'</div><div class="row">'+((isAdmin()||b.owner===cloud?.username)?'<button class="icon-btn" title="Edit brand" aria-label="Edit brand" data-act="brand-edit" data-val="'+esc(b.id)+'">'+icon("edit")+'</button><button class="icon-btn danger" title="Remove brand" aria-label="Remove brand" data-act="brand-delete" data-val="'+esc(b.id)+'">'+icon("trash")+'</button>':"")+'</div></header><div class="brand-identity"><div><h4>Logos</h4>'+((b.logos||[]).map(a=>brandAsset(a,"Image","Logo",true)).join("")||'<p class="sub">No logos uploaded</p>')+'</div><div><h4>Brand colours</h4><div class="brand-swatches">'+((b.colors||[]).map(c=>'<button class="v10-color" title="Copy '+esc(c)+'" data-act="copy-color" data-val="'+esc(c)+'"><i style="background:'+esc(c)+'"></i><span>'+esc(c)+'</span>'+icon("copy")+'</button>').join("")||'<p class="sub">No colours added</p>')+'</div></div></div>'+brandGuide(b)+'</section>';
+ }).join("")||'<div class="blank">No brands found</div>'
+}
+function brandEditor(id){
+ if(!supportsV10())return toast("Update backend first");
+ const b=brands.find(x=>x.id===id);
+ modal(titlebar(b?"Edit brand":"Add brand details")+'<form id="v10-brand-form" data-id="'+esc(id||uid())+'"><div class="field"><label>Brand name</label><input name="name" required maxlength="100" value="'+esc(b?.name||"")+'"></div><div class="field"><label>Description</label><textarea rows="3" name="guide_description" maxlength="2500" placeholder="About the brand and how to work with it">'+esc(b?.guide?.description)+'</textarea></div><div class="field"><label>Logo files (up to 4)</label><input type="file" name="logos" multiple accept="image/png,image/jpeg,image/webp,image/gif">'+(b?.logos||[]).map(a=>'<label class="brand-existing"><input type="checkbox" name="remove_logo" value="'+esc(a.id)+'"> Remove '+esc(a.name)+'</label>').join("")+'</div><div class="field"><label>HEX colours</label><textarea name="colors" id="brand-colors" rows="2" placeholder="#49B4AD">'+esc((b?.colors||[]).join("\n"))+'</textarea><div class="brand-color-tool"><input type="color" id="brand-color-picker" value="#49b4ad" aria-label="Choose a colour"><span class="sub">Pick a colour or enter a HEX code above</span></div></div>'+customEditor(b)+'<small class="media-progress"></small><div class="actions"><button class="button primary">Save brand</button></div></form>');
+}
 function globalSearch(){if(!started)return;modal(titlebar("Search workspace")+'<div class="field"><input id="global-search-v10" placeholder="Tasks, people, messages, media, brands"></div><div id="global-results">'+globalResults("")+'</div>');$("#global-search-v10").focus()}
 function globalResults(q){q=q.toLowerCase().trim();if(!q)return '<div class="blank">Type to search your synced workspace</div>';let match=x=>String(x||"").toLowerCase().includes(q);return '<h3>Tasks</h3>'+listTasks(tasks.filter(t=>match([t.title,t.brand,t.description,...(t.links||[]),...(t.references||[])].join(" "))).slice(0,30))+'<h3>People</h3>'+employees.filter(p=>match(p.name)).map(p=>'<button class="button" data-act="person-note" data-val="'+esc(p.name)+'">'+esc(p.name)+'</button>').join("")+'<h3>Brands</h3>'+brandRows(q)+'<h3>Messages &amp; files</h3><div id="global-message-results">'+searchResults(q,false)+'</div>' }
 function scheduleList(){if(!supportsV10())return toast("Update backend first");modal(titlebar("Scheduled messages")+'<button class="button primary" data-act="schedule-edit">+ Schedule message</button>'+scheduled.map(x=>'<div class="panel"><b>'+esc(channelName(x.recipient))+'</b><p>'+esc(x.body)+'</p><small>'+esc(new Date(x.at).toLocaleString())+(x.failed?' · Failed':"")+'</small><div class="row"><button class="button small" data-act="schedule-edit" data-val="'+esc(x.id)+'">Edit</button><button class="button small" data-act="schedule-cancel" data-val="'+esc(x.id)+'">Cancel</button></div></div>').join(""),true)}
@@ -977,7 +997,12 @@ document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 document.addEventListener("paste",e=>{if(page!=="Chat"||activeModal||!supportsV09())return;const form=$("#chat-form");const files=[...(e.clipboardData?.files||[])];if(!files.length)return;e.preventDefault();try{let old=batchFiles.get(form);showBatchDraft(form,[...(old?.files||[]),...files],old?.mode)}catch(err){toast(err.message)}});
 document.addEventListener("contextmenu",e=>{if(e.target.closest('#chat-form button[aria-label="Send message"]')){e.preventDefault();scheduleEditor("")}});
 document.addEventListener("input",e=>{if(e.target.id==="brand-search"){$("#brand-results").innerHTML=brandRows(e.target.value);observeChatMedia()}if(e.target.id==="global-search-v10"){$("#global-results").innerHTML=globalResults(e.target.value);observeChatMedia()}});
-document.addEventListener("change",async e=>{if(e.target.id==="brand-color-picker")$("#brand-colors").value+=("\n"+e.target.value.toUpperCase());if(e.target.id==="brand-extract"&&e.target.files[0]){let url=URL.createObjectURL(e.target.files[0]);try{const img=new Image();img.src=url;await img.decode();const c=document.createElement("canvas");c.width=c.height=48;const ctx=c.getContext("2d");ctx.drawImage(img,0,0,48,48);const pixels=ctx.getImageData(0,0,48,48).data,counts=new Map();for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]<128)continue;let key="#"+[pixels[i],pixels[i+1],pixels[i+2]].map(v=>Math.min(255,Math.round(v/24)*24).toString(16).padStart(2,"0")).join("");counts.set(key,(counts.get(key)||0)+1)}$("#brand-colors").value+=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,8).map(x=>"\n"+x[0].toUpperCase()).join("")}catch(err){toast("Cannot read image colours")}finally{URL.revokeObjectURL(url)}}});
+document.addEventListener("change",e=>{
+ if(e.target.id!=="brand-color-picker")return;
+ const el=$("#brand-colors"),value=e.target.value.toUpperCase(),current=el.value.split(/[\s,]+/).filter(Boolean);
+ if(!current.includes(value))el.value=[...current,value].join("\n");
+ el.dispatchEvent(new Event("input",{bubbles:true}));
+});
 document.addEventListener("submit",async e=>{const f=e.target;if(!["v10-brand-form","v10-schedule-form","v10-video-form"].includes(f.id))return;e.preventDefault();const btn=f.querySelector('button:not([type="button"])');if(btn)btn.disabled=true;try{const fd=new FormData(f);if(f.id==="v10-brand-form"){const colors=String(fd.get("colors")).split(/[\s,]+/).filter(Boolean).map(x=>x.toUpperCase());if(colors.some(x=>!/^#[0-9A-F]{6}$/.test(x)))throw Error("Use six-digit HEX codes, e.g. #49B4AD");const old=brands.find(b=>b.id===f.dataset.id),files=[...f.elements.logos.files],remove_ids=fd.getAll("remove_logo"),logo_ids=[];if((old?.logos||[]).filter(a=>!remove_ids.includes(a.id)).length+files.length>4)throw Error("Maximum four logos per brand");for(const file of files){if(!fileMime(file).startsWith("image/"))throw Error("Select image logos");logo_ids.push(await uploadMedia(f,file))}await v10Write({action:"brand",op:"save",id:f.dataset.id,name:String(fd.get("name")),colors,logo_ids,remove_ids,...await fieldData(f)});brandLibrary();observeChatMedia()}else if(f.id==="v10-schedule-form"){await v10Write({action:"schedule",op:"save",id:f.dataset.id,recipient:String(fd.get("recipient")),body:String(fd.get("body")),at:new Date(String(fd.get("at"))).toISOString()});scheduleList()}else{const v=$("#v10-video");await v10Write({action:"videoFeedback",op:"add",id:uid(),media:f.dataset.media,seconds:v.currentTime,body:String(fd.get("body"))});f.reset();await loadVideoFeedback(f.dataset.media)}}catch(err){toast(err.message)}finally{if(btn?.isConnected)btn.disabled=false}});
 async function recordVoice(){if(!supportsV10())return toast("Update backend first");if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return toast("Microphone recording is unavailable on this device. Attach an audio file instead.");const session=cloud,stream=await navigator.mediaDevices.getUserMedia({audio:true});const r=new MediaRecorder(stream),parts=[];r.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};r.onstop=()=>{stream.getTracks().forEach(t=>t.stop());if(cloud!==session||!parts.length)return;const mime=r.mimeType.split(";")[0],ext=mime.includes("mp4")?"m4a":mime.includes("ogg")?"ogg":"webm";const f=$("#chat-form");if(f){try{showBatchDraft(f,[new File(parts,"Voice-"+Date.now()+"."+ext,{type:mime})],"media")}catch(e){toast(e.message)}}};r.start();const b=$('[data-act="voice-record"]');b.textContent="■";b.dataset.act="voice-stop";const stop=()=>{if(r.state!=="inactive")r.stop();b.textContent="🎙";b.dataset.act="voice-record";b.onclick=null};b.onclick=stop;setTimeout(stop,120000);toast("Recording… tap stop to preview")}
 async function playVoice(id){const a=findAttachment(id);if(!a)return;modal(titlebar("Voice message")+'<div id="voice-player">Loading…</div>',true);const marker=$("#voice-player");const blob=await loadMediaBlob(a);if(!marker.isConnected)return;mediaPreviewURL=URL.createObjectURL(blob);let audio=document.createElement("audio");audio.controls=true;audio.src=mediaPreviewURL;marker.replaceChildren(audio);const rate=document.createElement("select");for(const n of [1,1.5,2])rate.add(new Option(n+"x",n));rate.onchange=()=>audio.playbackRate=Number(rate.value);marker.append(rate)}
@@ -1039,7 +1064,7 @@ function boardMetrics(){
  return [{name:"Active projects",list:active,caption:(diff>0?"+":"")+diff+" new vs last month",icon:"file"},{name:"Awaiting feedback",list:feedback,caption:"Across "+brandCount+" brand"+(brandCount===1?"":"s"),icon:"clock"},{name:"Completed this month",list:done,caption:change===null?(done.length?done.length+" more vs last month":"No completions last month"):(Number(change)>0?"+":"")+change+"% vs last month",icon:"check"}]
 }
 function boardTabs(metrics=boardMetrics()){
- return '<div class="cpMetrics">'+metrics.map((card,i)=>'<button type="button" class="cpMetric '+(i===boardTab?"selected":"")+'" data-cp="tab" data-id="'+i+'" aria-pressed="'+(i===boardTab)+'"><div class="cpMetricBody"><div class="metric-label">'+card.name+'</div><strong>'+String(card.list.length).padStart(2,"0")+'</strong><small>'+esc(card.caption)+'</small></div><div class="cpMetricArt"><div class="cpMetricIcon">'+icon(card.icon)+'</div></div></button>').join("")+'</div>'
+ return '<div class="cpMetrics">'+metrics.map((card,i)=>'<button type="button" class="cpMetric '+(i===boardTab?"selected":"")+'" data-cp="tab" data-id="'+i+'" aria-pressed="'+(i===boardTab)+'"><div class="metric-top"><span class="metric-icon">'+icon(card.icon)+'</span><span class="metric-label">'+card.name+'</span></div><strong>'+String(card.list.length).padStart(2,"0")+'</strong><small>'+esc(card.caption)+'</small></button>').join("")+'</div>'
 }
 function boardSummary(){
  const metrics=boardMetrics(),selected=metrics[boardTab]||metrics[0];
@@ -1047,8 +1072,8 @@ function boardSummary(){
 }
 
 function clockPanel(){
- const shift=campus.shifts?.[0],working=shift&&!shift.end
- return '<div class="cpClock panel"><div><b>'+(working?"On the clock":"Off the clock")+'</b><div class="sub">'+(shift?(working?"Since ":"Last clock-out ")+esc(new Date(shift.end||shift.start).toLocaleString("en-IN")):"Start your first shift")+'</div></div>'+cp(working?"out":"in",working?"Clock out":"Clock in",working?shift.id:"","primary")+cp("history","My shifts")+'</div>'
+ const shift=campus.shifts?.[0],working=shift&&!shift.end;
+ return '<section class="cpClock panel"><div class="clock-info"><span class="clock-mark">'+icon("clock")+'</span><div><div class="clock-label"><span class="clock-dot '+(working?"live":"")+'"></span>'+(working?"Clocked in":"Clocked out")+'</div><small class="sub">'+(shift?(working?"Started ":"Last shift ended ")+esc(new Date(shift.end||shift.start).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})):"Ready when you are")+'</small></div></div><div class="clock-elapsed"><small>'+ (working?"Current shift":"Last shift")+'</small><strong data-clock-start="'+esc(shift?.start||"")+'" data-clock-end="'+esc(shift?.end||"")+'">'+shiftDuration(shift)+'</strong></div><div class="clock-actions">'+cp(working?"out":"in",icon(working?"logout":"clock")+" "+(working?"Clock out":"Clock in"),working?shift.id:"","primary")+cp("history","My shifts")+'</div></section>'
 }
 function eventInputs(kind){
  return kind!=="event"?"":'<div class="formgrid"><label>Time (IST)<input name="time" type="time" required></label><label>Assign to<select name="assigned" required>'+employees.map(x=>'<option '+(x.name===me()?'selected':'')+'>'+esc(x.name)+'</option>').join("")+'</select></label></div>'
@@ -1111,15 +1136,18 @@ overlay.addEventListener("click",e=>{if(e.target.matches(".modal-backdrop"))dism
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&activeModal&&!e.defaultPrevented&&!flyout)dismissCampus()},true)
 
 const guidelines={description:"Description & editing guidelines",style:"Editing style",typography:"Typography",transitions:"Transitions",music:"Music preferences"}
-function guideInputs(b){return Object.entries(guidelines).map(([key,label])=>'<label class="field">'+label+'<textarea rows="2" maxlength="2500" name="guide_'+key+'">'+esc(b?.guide?.[key])+'</textarea></label>').join("")}
-function fieldRow(f={}){
- const type=f.type||"Text",simple=["Text","Link"].includes(type)
- return '<section class="cpField" data-key="'+esc(f.asset?.id)+'" data-original="'+esc(type)+'"><div class="row wrap"><input aria-label="Field title" placeholder="Field title" required maxlength="100" value="'+esc(f.title)+'"><select aria-label="Field type">'+["Text","Link","Image","Video","Audio","PDF","Document","File"].map(x=>'<option '+(x===type?'selected':'')+'>'+x+'</option>').join("")+'</select></div><textarea '+(simple?"":"hidden")+' placeholder="Text or https:// link">'+esc(f.value)+'</textarea><input type="file" '+(simple?"hidden":"")+'><small>'+esc(f.asset?.name)+'</small><div class="row">'+cp("up","↑ Move")+cp("down","↓ Move")+cp("remove","Remove","","danger")+'</div></section>'
+function brandFields(b){
+ const existing=b?.fields||[];
+ return [...existing,...Object.entries(guidelines).filter(([k])=>k!=="description"&&b?.guide?.[k]).map(([k,title])=>({type:"Text",title,value:b.guide[k]}))];
 }
-function customEditor(b){return '<h3>Custom fields</h3><div id="cpFields">'+(b?.fields||[]).map(fieldRow).join("")+'</div>'+cp("add","+ Add field")}
+function fieldRow(f={}){
+ const type=f.type||"Text",simple=["Text","Link"].includes(type),accept=({Image:"image/*",Video:"video/*",Audio:"audio/*",PDF:".pdf"})[type]||""
+ return '<section class="cpField" data-key="'+esc(f.asset?.id)+'" data-original="'+esc(type)+'"><div class="row wrap"><input aria-label="Field title" placeholder="Field title" required maxlength="100" value="'+esc(f.title)+'"><select aria-label="Field type">'+["Text","Link","Image","Video","Audio","PDF","Document","File"].map(x=>'<option '+(x===type?'selected':'')+'>'+x+'</option>').join("")+'</select></div><textarea '+(simple?"":"hidden")+' placeholder="Text or https:// link">'+esc(f.value)+'</textarea><input type="file" accept="'+accept+'" '+(simple?"hidden":"")+'><small>'+esc(f.asset?.name)+'</small><div class="row">'+cp("up","↑ Move")+cp("down","↓ Move")+cp("remove","Remove","","danger")+'</div></section>'
+}
+function customEditor(b){return '<h3>Custom fields</h3><div id="cpFields">'+brandFields(b).map(fieldRow).join("")+'</div>'+cp("add","+ Add field")}
 async function fieldData(form){
  const guide={},fields=[]
- for(const key in guidelines)guide[key]=form.elements["guide_"+key].value.trim()
+ guide.description=form.elements.guide_description.value.trim()
  for(const row of form.querySelectorAll(".cpField")){
   let type=row.querySelector("select").value,title=row.querySelector("input").value.trim(),f={type,title}
   if(!title)throw Error("Name each field")
@@ -1138,11 +1166,17 @@ async function fieldData(form){
  }
  return {guide,fields}
 }
+function brandAsset(a,type,title,logo=false){
+ const clickable=type==="Image",thumb=safeThumb(a)||thumbCache.get(a.id),cached=mediaCache.get(a.id);
+ const preview=clickable?'<div class="brand-logo-preview chat-media image-media" data-media-id="'+esc(a.id)+'" data-kind="image"><button type="button" class="media-tile" data-act="media-open" data-val="'+esc(a.id)+'" aria-label="View '+esc(a.name)+'">'+(cached||thumb?'<img src="'+esc(cached?.url||thumb)+'" alt="'+esc(a.name)+'">':'<span class="media-placeholder">'+icon("image")+'</span>')+'</button><small class="inline-media-status" aria-live="polite"></small></div>':'<div class="brand-file-icon">'+icon(type==="Video"?"play":type==="Audio"?"micWeb":"file")+'</div>';
+ return '<div class="brand-asset">'+preview+'<div class="brand-asset-text"><b>'+esc(title==="Logo"?a.name:title)+'</b><small>'+esc(title==="Logo"?"Logo":a.name)+' · '+(a.size/1048576).toFixed(2)+' MB</small></div><div class="brand-asset-actions">'+(!clickable?'<button type="button" class="icon-btn" title="Preview" aria-label="Preview '+esc(a.name)+'" data-cp="preview" data-id="'+esc(a.id)+'">'+icon("play")+'</button>':"")+'<button type="button" class="icon-btn brand-download" title="Download" aria-label="Download '+esc(a.name)+'" data-cp="download" data-id="'+esc(a.id)+'">'+icon("download")+'</button></div><div class="cpPreview"></div></div>'
+}
 function brandGuide(b){
- return '<div class="cpGuide">'+Object.entries(guidelines).map(([k,label])=>b.guide?.[k]?'<h4>'+label+'</h4><p>'+esc(b.guide[k])+'</p>':"").join("")+(b.logos||[]).map(a=>cp("download","↓ "+esc(a.name),a.id)).join("")+(b.fields||[]).map(f=>'<section><h4>'+esc(f.title)+'</h4>'+(f.asset?'<div>'+cp("preview",esc(f.asset.name),f.asset.id)+cp("download","Download",f.asset.id)+'<div class="cpPreview"></div></div>':f.type==="Link"&&/^https?:\/\//i.test(f.value)?'<a href="'+esc(f.value)+'" target="_blank" rel="noopener noreferrer">'+esc(f.value)+'</a>':'<p>'+esc(f.value)+'</p>')+'</section>').join("")+'</div>'
+ const fields=brandFields(b);
+ return fields.length?'<section class="brand-fields"><h4>Assets &amp; custom fields</h4>'+fields.map(f=>f.asset?brandAsset(f.asset,f.type,f.title):'<div class="brand-text-field"><b>'+esc(f.title)+'</b>'+(f.type==="Link"&&/^https?:\/\//i.test(f.value)?'<a href="'+esc(f.value)+'" target="_blank" rel="noopener noreferrer">'+esc(f.value)+' '+icon("arrow")+'</a>':'<p>'+esc(f.value)+'</p>')+'</div>').join("")+'</section>':"";
 }
 async function assetPreview(b,id){
- const el=b.parentNode.querySelector(".cpPreview"),a=findAttachment(id)
+ const el=b.closest(".brand-asset")?.querySelector(".cpPreview")||b.parentNode.querySelector(".cpPreview"),a=findAttachment(id)
  if(el.childNodes.length){el.replaceChildren();return}
  const f=brands.flatMap(x=>x.fields||[]).find(f=>f.asset?.id===id),blob=await loadMediaBlob(a)
  const tag={Image:"img",Audio:"audio",Video:"video",PDF:"iframe"}[f.type]
@@ -1165,7 +1199,7 @@ document.addEventListener("change",async e=>{
  if(el.id==="cpMonth"&&el.value){invoiceMonth=el.value;render()}
  if(el.matches(".cpField select")){
   const row=el.closest(".cpField"),simple=["Text","Link"].includes(el.value)
-  row.querySelector("textarea").hidden=!simple;row.querySelector("[type=file]").hidden=simple
+  row.querySelector("textarea").hidden=!simple;row.querySelector("[type=file]").hidden=simple;row.querySelector("[type=file]").accept=({Image:"image/*",Video:"video/*",Audio:"audio/*",PDF:".pdf"})[el.value]||""
  }
  if(el.name==="groupId"&&el.value&&!el.closest("form").dataset.id){const boxes=el.closest("form").querySelectorAll("[name=assignee]:checked");if(boxes.length===1&&boxes[0].value===me())boxes[0].checked=false}
  if(el.id==="cpPhoto"&&el.files[0])try{
@@ -1185,8 +1219,7 @@ document.addEventListener("click",async e=>{
    case "tab":boardTab=Number(id);render();break
    case "conversation-pin":await toggleConversationPin(id);closeModal();render();break
    case "in":case "out":await campusWrite({op,id});break
-   case "history":modal(titlebar("Recent shifts")+(campus.shifts||[]).map(x=>'<p>'+new Date(x.start).toLocaleString("en-IN")+' — '+(x.end?new Date(x.end).toLocaleString("en-IN"):"On the clock")+'</p>').join("")+'<small>Times shown in your local time zone.</small>',true);break
-   case "filter":invoiceFilter=id;render();break
+   case "history":shiftHistory();break;case "filter":invoiceFilter=id;render();break
    case "invoice":editInvoice(id);break
    case "delete":{let i=campus.invoices.find(x=>x.id===id);if(confirm("Delete invoice "+i.number+"?"))await campusWrite({op,id,version:i.updated});break}
    case "birthday":{let day=campus.birthdays?.find(b=>b.name===me())?.day||"";modal(titlebar("My birthday")+'<form id="cpBirthday"><label>Month and day (MM-DD)<input placeholder="03-25" pattern="[0-9]{2}-[0-9]{2}" value="'+esc(day)+'" name="day"></label><p class="sub">Visible to teammates. Clear to remove.</p><button class="button primary">Save</button></form>',true);break}
@@ -1202,7 +1235,7 @@ document.addEventListener("click",async e=>{
 })
 document.addEventListener("submit",async e=>{
  const f=e.target;if(!["cpInvoice","cpBirthday"].includes(f.id))return
- e.preventDefault();const fields=Object.fromEntries(new FormData(f)),btn=f.querySelector("button");btn.disabled=true
+ e.preventDefault();const fields=Object.fromEntries(new FormData(f)),btn=f.querySelector('button:not([type="button"])');btn.disabled=true
  try{
   if(f.id==="cpBirthday")await campusWrite({op:"birthday",day:fields.day})
   else{
@@ -1228,11 +1261,11 @@ function assembleSnapshot(j){
 }
 function deadlineForm(t){
  if(!canUpdate(t))return "";
- return '<form id="cpDeadline" data-id="'+esc(t.id)+'" data-previous="'+esc(t.due||"")+'"><div class="cpDeadline"><label for="cpDeadlineDate">Deadline<input id="cpDeadlineDate" type="date" name="due" min="2020-01-01" max="2100-12-31" value="'+esc(t.due||"")+'"></label><button class="button small">Save deadline</button></div></form>'
+ return '<form id="cpDeadline" data-id="'+esc(t.id)+'" data-previous="'+esc(t.due||"")+'"><div class="cpDeadline"><label for="cpDeadlineDate">Deadline<input id="cpDeadlineDate" type="date" name="due" min="2020-01-01" max="2100-12-31" value="'+esc(t.due||"")+'"></label><button type="submit" class="button small">Save deadline</button></div></form>'
 }
 document.addEventListener("submit",async e=>{
  const f=e.target;if(f.id!=="cpDeadline")return;e.preventDefault();
- const id=f.dataset.id,due=f.elements.due.value||null,previous=f.dataset.previous||null,btn=f.querySelector("button");
+ const id=f.dataset.id,due=f.elements.due.value||null,previous=f.dataset.previous||null,btn=f.querySelector('button:not([type="button"])');
  if(due===previous){toast("Deadline unchanged");return}
  if([...overlay.querySelectorAll('form[data-dirty="yes"]')].some(other=>other!==f)&&!confirm("Save the deadline and discard the other unsaved changes?"))return;
  const current=cloud;btn.disabled=true;
@@ -1278,3 +1311,222 @@ document.addEventListener("input",e=>{
   }catch(err){/* Keep the instant local search results available if offline. */}
  },400)
 });
+
+// Campus 3: shared revisions, attendance and a single radial theme reveal.
+iconPaths.chevron='<path d="m6 9 6 6 6-6"/>';
+iconPaths.copy='<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>';
+iconPaths.trash='<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/>';
+iconPaths.up='<path d="m6 14 6-6 6 6"/>';
+iconPaths.down='<path d="m6 10 6 6 6-6"/>';
+function checklistHTML(t){
+ const list=t.checklist||[],done=list.filter(x=>x.done).length,can=canUpdate(t)&&t.status!=="Done";
+ return '<div class="checklist-head between"><div><h3>Revision checklist</h3><small class="sub">'+done+' of '+list.length+' completed</small></div><span class="checklist-count">'+(list.length?Math.round(done/list.length*100):0)+'%</span></div><progress max="'+Math.max(1,list.length)+'" value="'+done+'" aria-label="Checklist progress"></progress><div class="checklist-items">'+(list.map((item,i)=>'<article class="checklist-item '+(item.done?"checked":"")+'"><button type="button" class="checklist-check" data-check="toggle" data-item="'+esc(item.id)+'" aria-pressed="'+!!item.done+'" aria-label="'+(item.done?"Mark undone":"Mark done")+'" '+(!can?"disabled":"")+'>'+(item.done?icon("check"):"")+'</button><div class="checklist-text"><b>'+esc(item.text)+'</b>'+(item.done&&item.doneBy?'<small>Completed by '+esc(item.doneBy)+'</small>':"")+'</div>'+(can?'<div class="checklist-tools">'+[["edit","edit","Edit"],["up","up","Move up"],["down","down","Move down"],["delete","trash","Remove"]].map(([op,ico,label])=>'<button type="button" class="icon-btn" title="'+label+'" aria-label="'+label+'" data-check="'+op+'" data-item="'+esc(item.id)+'" '+(op==="up"&&i===0||op==="down"&&i===list.length-1?"disabled":"")+'>'+icon(ico)+'</button>').join("")+'</div>':"")+'</article>').join("")||'<div class="checklist-empty">No revision items yet.</div>')+'</div>'+(can?'<form class="checklist-add" data-version="'+(t.checklistVersion||0)+'"><input name="revision" required maxlength="500" placeholder="Add a change, e.g. Correct the colour grade"><button type="submit" class="button primary">'+icon("plus")+' Add</button></form>':"");
+}
+function refreshChecklist(){
+ const panel=$(".revision-checklist");if(!panel)return;
+ const task=tasks.find(t=>t.id===panel.dataset.task);if(!task)return;
+ const signature=JSON.stringify([task.checklistVersion||0,task.status,canUpdate(task)]);
+ if(panel.dataset.signature===signature)return;
+ const field=panel.querySelector('.checklist-add [name=revision]'),draft=field?.value||"",focused=field===document.activeElement,edit=panel.querySelector(".checklist-edit"),editText=edit?.elements.revision.value||"";
+ panel.innerHTML=checklistHTML(task);panel.dataset.signature=signature;
+ const fresh=panel.querySelector('.checklist-add [name=revision]');if(fresh&&draft){fresh.value=draft;fresh.form.dataset.dirty="yes";if(focused)fresh.focus()}
+ if(edit&&editText&&task.checklist?.some(x=>x.id===edit.dataset.item)&&!checklistBusy){
+  const editItem=[...panel.querySelectorAll('[data-check="edit"]')].find(b=>b.dataset.item===edit.dataset.item);
+  if(editItem){editItem.click();const input=panel.querySelector(".checklist-edit input");if(input){input.value=editText;input.form.dataset.dirty="yes"}}
+ }
+}
+let checklistBusy=false;
+async function sendChecklist(panel,payload){
+ if(checklistBusy)return false;
+ const id=panel.dataset.task,t=tasks.find(x=>x.id===id);if(!t||!canUpdate(t))return false;
+ checklistBusy=true;panel.setAttribute("aria-busy","true");
+ try{
+  if(cloud?.provider==="google"){
+   const current=cloud;
+   while(syncing)await new Promise(r=>setTimeout(r,40));
+   const result=await googleCall({action:"taskAction",op:"checklist",id,version:t.checklistVersion||0,...payload});
+   if(cloud!==current)return false;
+   tasks=tasks.map(x=>x.id===id?{...x,...result.task}:x);
+   scheduleSendSync();
+  }else if(!cloud){
+   const items=(t.checklist||[]).map(x=>({...x})),i=items.findIndex(x=>x.id===payload.item);
+   if(payload.command==="add")items.push({id:payload.item,text:payload.text,done:false});
+   else if(i>=0){
+    if(payload.command==="toggle"){items[i].done=payload.done;items[i].doneBy=payload.done?me():""}
+    if(payload.command==="edit"){items[i].text=payload.text;items[i].done=false}
+    if(payload.command==="delete")items.splice(i,1);
+    const target=i+(payload.command==="up"?-1:1);if(["up","down"].includes(payload.command)&&target>=0&&target<items.length)[items[i],items[target]]=[items[target],items[i]];
+   }
+   if(items.length>50)throw Error("Maximum 50 items.");
+   await mutate("tasks","PATCH",{checklist:items,checklistVersion:(t.checklistVersion||0)+1},id)
+  }else throw Error("Connect the Google workspace to use shared checklists.");
+  refreshChecklist();return true;
+ }catch(err){toast(err.message);if(cloud) scheduleSendSync();return false}
+ finally{checklistBusy=false;panel.removeAttribute("aria-busy")}
+}
+document.addEventListener("submit",async e=>{
+ const form=e.target;if(!form.matches?.(".checklist-add,.checklist-edit"))return;e.preventDefault();
+ const text=form.elements.revision.value.trim();if(!text)return;
+ const panel=form.closest(".revision-checklist"),editing=form.matches(".checklist-edit");
+ if(await sendChecklist(panel,{command:editing?"edit":"add",item:editing?form.dataset.item:uid(),text})){
+  const next=panel.querySelector(".checklist-add");if(next&&!editing){next.elements.revision.value="";delete next.dataset.dirty;next.elements.revision.focus()}
+ }
+});
+document.addEventListener("click",async e=>{
+ const b=e.target.closest?.("[data-check]");if(!b||b.disabled||checklistBusy)return;
+ const panel=b.closest(".revision-checklist"),t=tasks.find(x=>x.id===panel.dataset.task),item=t?.checklist?.find(x=>x.id===b.dataset.item);if(!item)return;
+ const command=b.dataset.check;
+ if(command==="edit"){
+  const row=b.closest(".checklist-item");if(row.querySelector("form"))return;
+  row.querySelector(".checklist-text").innerHTML='<form class="checklist-edit" data-item="'+esc(item.id)+'"><input name="revision" required maxlength="500" aria-label="Edit change" value="'+esc(item.text)+'"><button class="button small primary">Save</button><button type="button" class="button small" data-check="cancel" data-item="'+esc(item.id)+'">Cancel</button></form>';
+  row.querySelector("input").focus();return
+ }
+ if(command==="cancel"){b.closest("form")?.remove();delete panel.dataset.signature;refreshChecklist();return}
+ if(command==="delete"&&!confirm("Remove this checklist item?"))return;
+ await sendChecklist(panel,{command,item:item.id,...(command==="toggle"?{done:!item.done}:{})})
+});
+function durationText(ms,seconds=true){
+ const n=Math.max(0,Math.floor((ms||0)/1000)),h=Math.floor(n/3600),m=Math.floor(n/60)%60,s=n%60;
+ return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+(seconds?":"+String(s).padStart(2,"0"):"")
+}
+function shiftDuration(s){return s?.start?durationText((s.end?Date.parse(s.end):Date.now())-Date.parse(s.start)):"00:00:00"}
+function shiftHistory(){
+ const shifts=campus.shifts||[],month=campus.attendanceMonth||{},total=(month.closedMs||0)+(month.openStart?Math.max(0,Date.now()-Date.parse(month.openStart)):0);
+ const ym=month.month||monthOf(Date.now()),label=new Date(ym+"-01T12:00:00").toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+ const fmt=date=>new Date(date).toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"});
+ modal(titlebar("My shifts")+'<div class="shift-month"><div><small>'+esc(label)+'</small><strong data-month-ms="'+(month.closedMs||0)+'" data-month-open="'+esc(month.openStart||"")+'">'+durationText(total,false)+'</strong><span class="sub">Hours logged</span></div><div><small>Shifts started</small><strong>'+String(month.count||0).padStart(2,"0")+'</strong></div></div><div class="shift-table"><div class="shift-grid shift-thead"><span>Date</span><span>Clock in</span><span>Clock out</span><span>Duration</span></div>'+(shifts.map(x=>'<div class="shift-grid"><span><b>'+new Date(x.start).toLocaleDateString("en-IN",{day:"numeric",month:"short"})+'</b><small>'+new Date(x.start).toLocaleDateString("en-IN",{weekday:"short"})+'</small></span><span>'+fmt(x.start)+'</span><span>'+(x.end?fmt(x.end):'<span class="clock-label"><i class="clock-dot live"></i> Active</span>')+'</span><strong data-clock-start="'+esc(x.start)+'" data-clock-end="'+esc(x.end||"")+'">'+shiftDuration(x)+'</strong></div>').join("")||'<div class="blank">No shifts recorded yet.</div>')+'</div><p class="sub">Times shown in your local time zone. Up to 31 recent shifts.</p>');
+}
+setInterval(()=>{
+ document.querySelectorAll("[data-clock-start]").forEach(el=>{if(el.dataset.clockStart&&!el.dataset.clockEnd)el.textContent=shiftDuration({start:el.dataset.clockStart})});
+ document.querySelectorAll("[data-month-open]").forEach(el=>{if(el.dataset.monthOpen)el.textContent=durationText(Number(el.dataset.monthMs)+Date.now()-Date.parse(el.dataset.monthOpen),false)});
+},1000);
+let themeAnimating=false;
+async function animateCampusTheme(mode,button){
+ if(themeAnimating||mode===themeMode())return;
+ if(!document.startViewTransition||!state.prefs.motion||state.prefs.performance||matchMedia("(prefers-reduced-motion: reduce)").matches){setTheme(mode);return}
+ themeAnimating=true;
+ const rect=button.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2,r=Math.max(8,Math.min(rect.width,rect.height)/2),end=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))+4,root=document.documentElement;
+ root.style.setProperty("--theme-origin",x+"px "+y+"px");root.style.setProperty("--theme-start",r+"px");root.style.setProperty("--theme-end",end+"px");
+ root.classList.add("campus-theme-reveal");
+ let sparks;
+ try{
+  const vt=document.startViewTransition(()=>{
+   setTheme(mode);
+   if(state.prefs.particles){
+    sparks=document.createElement("div");sparks.className="theme-sparks";sparks.setAttribute("aria-hidden","true");
+    for(let i=0;i<22;i++){
+     const dot=document.createElement("i"),angle=i*2.39996,d=(.15+.8*Math.sqrt((i+1)/22))*end;
+     dot.style.left=Math.min(innerWidth-4,Math.max(4,x+Math.cos(angle)*d))+"px";
+     dot.style.top=Math.min(innerHeight-4,Math.max(4,y+Math.sin(angle)*d))+"px";
+     dot.style.setProperty("--dot",i%3===0?"2px":"1px");sparks.append(dot)
+    }
+    document.body.append(sparks);
+   }
+  });
+  await vt.finished;
+ }catch(err){if(themeMode()!==mode)setTheme(mode)}
+ finally{sparks?.remove();root.classList.remove("campus-theme-reveal");themeAnimating=false}
+}
+
+// Native form elements remain the submission source of truth. The accessible
+// Campus controls replace their desktop browser menus, including date and time.
+let campusPicker=null;
+function controlLabel(el){
+ const value=el.value,type=el.type;if(el.tagName==="SELECT")return el.selectedOptions[0]?.textContent||"Select an option";
+ if(!value)return ({date:"Choose date",month:"Choose month",time:"Choose time","datetime-local":"Choose date and time"})[type];
+ if(type==="time")return value;
+ const d=new Date((type==="month"?value+"-01":value)+(type==="datetime-local"?"":"T12:00:00"));
+ if(!Number.isFinite(+d))return value;
+ return d.toLocaleDateString("en-IN",type==="month"?{month:"long",year:"numeric"}:{day:"numeric",month:"short",year:"numeric"})+(type==="datetime-local"?" · "+value.split("T")[1]:"")
+}
+function enhanceCampusControls(){
+ if(!document.body)return;
+ document.querySelectorAll('select:not([multiple]),input[type=date],input[type=month],input[type=time],input[type=datetime-local]').forEach(el=>{
+  if(el.classList.contains("campus-source"))return;
+  const wrap=document.createElement("span");wrap.className="campus-control";
+  if(el.matches(".cpField select"))wrap.classList.add("campus-field-type");
+  el.before(wrap);wrap.append(el);el.classList.add("campus-source");el.tabIndex=-1;el.setAttribute("aria-hidden","true");
+  const btn=document.createElement("button");btn.type="button";btn.className="campus-control-btn";btn.setAttribute("aria-haspopup",el.tagName==="SELECT"?"listbox":"dialog");btn.setAttribute("aria-expanded","false");
+  const label=el.getAttribute("aria-label")||el.labels?.[0]?.textContent?.trim()||el.parentElement.parentElement.querySelector("label")?.textContent?.trim()||el.name||"Choose";
+  btn.setAttribute("aria-label",label+": "+controlLabel(el));
+  const sync=()=>{btn.innerHTML='<span>'+esc(controlLabel(el))+'</span>'+icon(el.tagName==="SELECT"?"chevron":el.type==="time"?"clock":"calendar");btn.disabled=el.disabled;btn.classList.remove("invalid");btn.setAttribute("aria-label",label+": "+controlLabel(el))};
+  sync();wrap.append(btn);
+  btn.addEventListener("click",()=>{if(campusPicker?.el===el){closeCampusPicker(true);return}openCampusPicker(el,btn)});
+  el.addEventListener("change",sync);el.addEventListener("input",sync);
+  el.addEventListener("invalid",()=>{btn.focus();btn.classList.add("invalid")});
+ })
+ if(campusPicker&&!campusPicker.el.isConnected)closeCampusPicker(false)
+}
+function closeCampusPicker(focus=false){
+ if(!campusPicker)return;const {pop,button}=campusPicker;campusPicker=null;pop.remove();button.setAttribute("aria-expanded","false");if(focus&&button.isConnected)button.focus()
+}
+function placeCampusPicker(){
+ if(!campusPicker)return;
+ const {pop,button}=campusPicker,r=button.getBoundingClientRect(),width=Math.min(innerWidth-24,Math.max(r.width,pop.classList.contains("calendar-picker")?280:200));
+ pop.style.width=width+"px";pop.style.left=Math.max(12,Math.min(r.left,innerWidth-width-12))+"px";
+ const height=Math.min(pop.scrollHeight+4,Math.max(130,innerHeight-28));
+ const below=innerHeight-r.bottom-12,above=r.top-12,space=below>=Math.min(height,260)||below>=above?below:above;
+ pop.style.maxHeight=Math.max(110,Math.min(height,space))+"px";
+ pop.style.top=(space===below?r.bottom+6:Math.max(8,r.top-Math.min(height,space)-6))+"px";
+}
+function commitCampusControl(value){
+ if(!campusPicker)return;const {el}=campusPicker,previous=el.value;el.value=value;
+ if(el.value!==value||!el.checkValidity()){el.value=previous;toast("Choose a valid value");return}
+ closeCampusPicker(true);el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));
+}
+function openCampusPicker(el,button){
+ closeCampusPicker();
+ const pop=document.createElement("div");pop.className="campus-picker"+(el.tagName==="SELECT"?"":" calendar-picker");pop.setAttribute("role",el.tagName==="SELECT"?"listbox":"dialog");pop.setAttribute("aria-label",button.getAttribute("aria-label"));
+ document.body.append(pop);button.setAttribute("aria-expanded","true");
+ const date=new Date((el.value||addDays(0)).slice(0,10)+(el.type==="month"?"-01":"")+"T12:00:00"),base=Number.isFinite(+date)?date:new Date();
+ campusPicker={el,button,pop,year:base.getFullYear(),month:base.getMonth(),chosen:el.value.slice(0,10)||addDays(0),time:el.type==="time"?el.value||"09:00":el.value.split("T")[1]||"09:00"};
+ if(el.tagName==="SELECT"){
+  pop.innerHTML=[...el.options].map((o,i)=>'<button type="button" role="option" data-choice="'+i+'" aria-selected="'+o.selected+'" '+(o.disabled||o.parentElement.disabled?"disabled":"")+'><span>'+esc(o.textContent)+'</span>'+(o.selected?icon("check"):"")+'</button>').join("");
+  pop.addEventListener("click",e=>{const b=e.target.closest("[data-choice]");if(b)commitCampusControl(el.options[Number(b.dataset.choice)].value)});
+ }else renderCampusCalendar();
+ placeCampusPicker();(pop.querySelector('[aria-selected=true]:not([disabled])')||pop.querySelector("button:not([disabled]),input"))?.focus();
+}
+function renderCampusCalendar(){
+ const p=campusPicker;if(!p)return;const {pop,el,year,month}=p,type=el.type,monthKey=year+"-"+String(month+1).padStart(2,"0");
+ const format=new Date(year,month,1).toLocaleDateString("en-IN",{month:"long",year:"numeric"});
+ const header='<div class="picker-heading"><button type="button" data-cal="prev" aria-label="Previous '+(type==="month"?"year":"month")+'">'+icon("left")+'</button><b>'+(type==="month"?year:format)+'</b><button type="button" data-cal="next" aria-label="Next '+(type==="month"?"year":"month")+'">'+icon("arrow")+'</button></div>';
+ const time='<div class="picker-time"><label>Hour<input type="number" data-hour min="0" max="23" value="'+Number(p.time.split(":")[0])+'"></label><span>:</span><label>Minute<input type="number" data-minute min="0" max="59" value="'+Number(p.time.split(":")[1])+'"></label></div><button type="button" class="button primary picker-apply" data-cal="apply">Apply time</button>';
+ if(type==="time"){pop.innerHTML=time}
+ else if(type==="month"){
+  pop.innerHTML=header+'<div class="picker-months">'+Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0");return '<button type="button" data-date="'+key+'" aria-selected="'+(el.value===key)+'">'+new Date(year,i,1).toLocaleDateString("en-IN",{month:"short"})+'</button>'}).join("")+'</div>';
+ }else{
+  const first=new Date(year,month,1).getDay(),count=new Date(year,month+1,0).getDate();
+  pop.innerHTML=header+'<div class="picker-days">'+["Su","Mo","Tu","We","Th","Fr","Sa"].map(x=>'<small>'+x+'</small>').join("")+"<span></span>".repeat(first)+Array.from({length:count},(_,i)=>{const key=monthKey+"-"+String(i+1).padStart(2,"0"),disabled=el.min&&key<el.min.slice(0,10)||el.max&&key>el.max.slice(0,10);return '<button type="button" data-date="'+key+'" aria-selected="'+((type==="datetime-local"?p.chosen:el.value)===key)+'" class="'+(key===addDays(0)?"today":"")+'" '+(disabled?"disabled":"")+'>'+ (i+1)+'</button>'}).join("")+'</div>'+(type==="datetime-local"?time:"");
+ }
+ if(!el.required)pop.insertAdjacentHTML("beforeend",'<button type="button" data-cal="clear" class="picker-clear">Clear</button>');
+ pop.onclick=e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.date){if(type==="datetime-local"){p.chosen=b.dataset.date;renderCampusCalendar()}else commitCampusControl(b.dataset.date);return}
+  const command=b.dataset.cal;
+  if(command==="prev"||command==="next"){
+   const d=new Date(p.year,p.month+(type==="month"?0:command==="prev"?-1:1),1);p.year=d.getFullYear()+(type==="month"?(command==="prev"?-1:1):0);p.month=d.getMonth();renderCampusCalendar();placeCampusPicker();pop.querySelector('[data-cal="'+command+'"]')?.focus()
+  }else if(command==="clear")commitCampusControl("");
+  else if(command==="apply"){
+   const h=pop.querySelector("[data-hour]"),m=pop.querySelector("[data-minute]");
+   if(!h.value||!m.value||!h.checkValidity()||!m.checkValidity()){toast("Choose an hour from 0–23 and minute from 0–59");return}
+   const value=String(+h.value).padStart(2,"0")+":"+String(+m.value).padStart(2,"0");commitCampusControl(type==="time"?value:p.chosen+"T"+value)
+  }
+ };
+ pop.oninput=()=>{const h=pop.querySelector("[data-hour]"),m=pop.querySelector("[data-minute]");if(h?.value!==""&&m?.value!==""&&h?.checkValidity()&&m?.checkValidity())p.time=String(+h.value).padStart(2,"0")+":"+String(+m.value).padStart(2,"0")};
+}
+if(typeof MutationObserver!=="undefined"&&document.body){
+ let pending=false;
+ const observer=new MutationObserver(()=>{if(pending)return;pending=true;queueMicrotask(()=>{pending=false;enhanceCampusControls()})});
+ observer.observe(document.body,{childList:true,subtree:true});enhanceCampusControls();
+ window.addEventListener("keydown",e=>{
+  if(!campusPicker)return;
+  if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();closeCampusPicker(true)}
+  else if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)&&campusPicker.el.tagName==="SELECT"){
+   const opts=[...campusPicker.pop.querySelectorAll("button:not([disabled])")],i=opts.indexOf(document.activeElement);
+   const next=e.key==="Home"?0:e.key==="End"?opts.length-1:Math.max(0,Math.min(opts.length-1,i+(e.key==="ArrowDown"?1:-1)));e.preventDefault();opts[next]?.focus()
+  }else if(e.key==="Tab")closeCampusPicker(false)
+ },true);
+ document.addEventListener("pointerdown",e=>{if(campusPicker&&!campusPicker.pop.contains(e.target)&&!campusPicker.button.contains(e.target))closeCampusPicker(false)},true);
+ window.addEventListener("resize",()=>closeCampusPicker(false));
+ document.addEventListener("scroll",e=>{if(campusPicker&&!campusPicker.pop.contains(e.target))closeCampusPicker(false)},true);
+}
