@@ -78,3 +78,80 @@ html[data-workspace-mode=local] .sidebottom::before{content:"Local testing works
 }
 body:has(.modal-backdrop) #toasts,body:has(.modal-backdrop) #toasts *{pointer-events:none!important}
 @media(max-width:760px){.shell .sidebar .nav{flex-direction:row!important;gap:2px}.shell .nav button span{font-size:10px!important}}.nav button .cpUnread{display:inline-flex!important;visibility:visible!important}
+
+/* Campus dashboard statistics and compact task layout. */
+.notes:has(.cpDashboard){
+ display:grid;grid-template-columns:minmax(220px,300px) minmax(0,1fr);
+ max-width:none;gap:clamp(20px,2vw,34px);align-items:start;padding-top:24px;padding-bottom:24px;
+}
+.notes:has(.cpDashboard)>.paper-wrap{width:100%;min-width:0}
+.cpDashboard{min-width:0;display:grid;gap:16px}
+.cpMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cpMetric{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) clamp(65px,5.8vw,112px);align-items:stretch;text-align:left;padding:0;color:var(--ink);border:1px solid #ffffff16;border-radius:15px;overflow:hidden;background:linear-gradient(145deg,#242729,#1b1d1f);cursor:pointer;min-height:132px;transition:transform .18s,border-color .18s,box-shadow .18s}
+.cpMetric:hover,.cpMetric:focus-visible{transform:translateY(-2px);border-color:#62b6a8;box-shadow:0 6px 24px #4bb4a818}
+.cpMetric.selected{border-color:#4aa99e;box-shadow:inset 0 0 0 1px #4aa99e40}
+.cpMetricBody{min-width:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:16px 14px 17px 17px}
+.metric-label{color:var(--muted);font-size:clamp(11px,1vw,14px);line-height:1.25;font-weight:600}
+.cpMetric strong{font-size:clamp(27px,2.8vw,40px);font-weight:600;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.cpMetric small{font-size:11px;line-height:1.28;color:var(--muted);overflow-wrap:anywhere}
+.cpMetricArt{border-left:1px solid #ffffff0d;background:#1012136b;display:grid;place-items:center;isolation:isolate}
+.cpMetricIcon{position:relative;width:clamp(39px,4.2vw,62px);aspect-ratio:1;display:grid;place-items:center;border-radius:16px;border:1px solid #ffffff1a;background:linear-gradient(145deg,#393d40,#212426);box-shadow:2px 4px 12px #0006;color:#becbc9}
+.cpMetricIcon:before,.cpMetricIcon:after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(145deg,#303538,#181b1d);border:1px solid #ffffff13;z-index:-1;transform:translate(5px,5px) rotate(7deg)}
+.cpMetricIcon:after{transform:translate(9px,9px) rotate(12deg);z-index:-2}
+.cpMetricIcon svg{width:44%;height:44%;stroke-width:1.5;position:relative;z-index:1}
+.cpMetric.selected .cpMetricIcon{color:#89d4c6}
+.cpDashboard .cpSummary{padding:13px;max-height:310px;overflow:auto;flex:none;min-height:0}
+.cpSummaryTitle{margin-bottom:10px;gap:8px;flex-wrap:wrap}
+.cpSummaryTitle h3{font-size:14px;margin:0}
+.cpDashboard .blank{padding:16px 10px}
+:root[data-theme=light] .cpMetric{background:linear-gradient(145deg,#fff,#edf7f3);border-color:#bed8ce}
+:root[data-theme=light] .cpMetric.selected{border-color:#409b8d}
+:root[data-theme=light] .cpMetricArt{background:#ddeee7;border-left-color:#c5dbd2}
+:root[data-theme=light] .cpMetricIcon{background:linear-gradient(145deg,#fff,#cde3db);border-color:#b5d2c6;color:#267b6e;box-shadow:2px 4px 10px #305f4d1a}
+:root[data-theme=light] .cpMetricIcon:before,:root[data-theme=light] .cpMetricIcon:after{background:#c9dfd5;border-color:#accbc0}
+.taskrow,.mobile-task-card{min-width:0;max-width:100%;overflow:hidden}
+.taskrow>div,.mobile-task-card>div{min-width:0;max-width:100%}
+.taskrow{grid-template-columns:20px minmax(0,1fr) minmax(0,auto) minmax(96px,148px);gap:10px}
+.taskrow b,.taskrow .sub,.mobile-task-card b{overflow-wrap:anywhere}
+.task-state{display:flex;flex-direction:column;align-items:stretch;min-width:0;gap:6px;width:100%}
+.task-state .status{white-space:normal;align-self:flex-start;max-width:100%;overflow-wrap:anywhere}
+.task-state .task-percent{display:block;appearance:none;width:100%;min-width:0;max-width:100%;height:5px;flex:none;border:none;border-radius:9px;overflow:hidden;background:#8a999332}
+.task-state .task-percent::-webkit-progress-bar{background:#8a999332;border-radius:9px}
+.task-state .task-percent::-webkit-progress-value{background:#63bfb0;border-radius:9px}
+.task-state .task-percent::-moz-progress-bar{background:#63bfb0;border-radius:9px}
+.mobile-task-card>.between{flex-wrap:wrap;gap:8px}
+.mobile-task-card>.between:last-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.mobile-task-card .tags,.mobile-task-card .priority{max-width:100%;flex-wrap:wrap;white-space:normal}
+#overlay .task-state{width:min(140px,100%)}
+.cpDeadline{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:12px 0}
+.cpDeadline label{display:grid;gap:6px;flex:1;min-width:150px}
+.cpDeadline button{margin-bottom:1px}
+.conversation-pin{display:inline-flex;vertical-align:middle;margin-left:6px;color:#7ac8b6}
+.conversation-pin svg{width:13px;height:13px;flex:none}
+@media(max-width:1350px){
+ .notes:has(.cpDashboard){grid-template-columns:minmax(200px,250px) minmax(0,1fr)}
+ .cpMetrics{gap:10px}
+ .cpMetric{grid-template-columns:minmax(0,1fr) 54px;min-height:120px}
+ .cpMetricBody{padding:12px 10px;gap:8px}
+ .cpMetricIcon{width:37px;border-radius:11px}
+}
+@media(max-width:1000px){
+ .notes:has(.cpDashboard){grid-template-columns:1fr}
+ .notes:has(.cpDashboard)>.paper-wrap{max-width:300px}
+}
+@media(max-width:760px){
+ .notes:has(.cpDashboard){padding-inline:4px}
+ .cpMetrics{grid-template-columns:1fr;gap:9px}
+ .cpMetric{grid-template-columns:minmax(0,1fr) 84px;min-height:98px}
+ .cpMetricBody{gap:6px;padding:13px 16px}
+ .cpMetricIcon{width:42px}
+ .taskrow{grid-template-columns:18px minmax(0,1fr) minmax(76px,99px);gap:7px}
+ .taskrow>.sub{display:none}
+ .taskrow .task-state{grid-column:3;grid-row:1}
+ .mobile-task-card>.between:last-child{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+.mobile-status-group{min-width:0;max-width:100%}
+.mobile-task-card .priority-tag,.taskrow .priority-tag{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.mobile-task-card>.between>.sub{min-width:0}
+.cpMetricIcon svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+.conversation-pin svg{fill:none;stroke:currentColor;stroke-width:1.6}
