@@ -245,3 +245,8 @@ button:not(:disabled){touch-action:manipulation;-webkit-tap-highlight-color:tran
 .att-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:18px}
 .att-detail h2{font-size:17px}
 @media(max-width:760px){.att-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.att-stat{padding:13px}.att-stat strong{font-size:24px}.att-cards{grid-template-columns:1fr}.att-card{padding:15px}.att-calendar,.att-detail{padding:12px}.att-calendar-grid{gap:4px}.att-day{min-height:50px;align-items:center;padding:6px 3px}.att-day small{display:none}.att-legend{gap:9px}.att-state{font-size:11px}.att-detail .shift-grid{grid-template-columns:repeat(4,minmax(0,1fr));font-size:11px}.cpClock .clock-actions{flex-wrap:wrap}}
+
+/* Immediate press/save feedback without changing the workspace theme. */
+button[aria-busy="true"]{cursor:progress;opacity:.72}
+button:not(:disabled):active{filter:brightness(.91)}
+@media (prefers-reduced-motion:reduce){button,.contact,.chip,.att-day{transition:none!important}}

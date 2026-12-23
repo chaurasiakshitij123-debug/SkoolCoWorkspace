@@ -157,5 +157,39 @@ test("team attendance is admin-only; shifts are idempotent and monthly history s
  assert.equal((await call(store,a,{action:"attendanceMonth",user:"kshitij",month:"2023-09"})).shifts.length,1);
  const member=await call(store,b,{action:"sync",clientVersion:8,featureVersion:10});
  assert.equal(member.campus.teamAttendance,undefined);assert.equal(member.campus.invoices.length,0);
- assert.equal((await call(store,b,{action:"mutate",table:"tasks",method:"POST",row:{id:randomUUID()}})).code,"forbidden");
+ assert.equal((await call(store,b,{action:"mutate",table:"tasks",method:"POST",row:{id:randomUUID()}})).ok,false);
+});
+
+test("active members have full task permissions for other teammates and admins",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),c=await login(store,"samarth");
+ const id=randomUUID(),item=randomUUID(),row={id,title:"Member-created task",description:"For other teammates",assignees:["Palak","Samarth"],status:"To do",kind:"Task",priority:"This week",link:"",due:null,brand:"Test"};
+ const mutate=(token,method,id,row)=>call(store,token,{action:"mutate",table:"tasks",method,id,row});
+ const action=(token,packet)=>call(store,token,{action:"taskAction",id,...packet});
+ assert.equal((await mutate(b,"POST",id,row)).ok,true);
+ assert.equal(store.data.records.tasks[0].created_by,"Kshitij");
+ assert.deepEqual(store.data.records.tasks[0].assignees,["Palak","Samarth"]);
+ // A different member may edit a task even after being removed from its assignment.
+ assert.equal((await mutate(b,"PATCH",id,{title:"Edited by member",assignees:["Palak"]})).ok,true);
+ assert.equal((await mutate(c,"PATCH",id,{description:"Edited by unassigned member",references:["https://example.com/reference"],link:"https://example.com/work",status:"In progress",created_by:"Forged"})).ok,true);
+ assert.equal(store.data.records.tasks[0].created_by,"Kshitij");
+ assert.equal((await action(c,{op:"deadline",previous:null,due:"2027-01-05"})).ok,true);
+ assert.equal((await action(c,{op:"checklist",command:"add",item,version:0,text:"Check design"})).ok,true);
+ assert.equal((await mutate(c,"PATCH",id,{status:"Done"})).ok,false);
+ assert.equal((await action(b,{op:"checklist",command:"toggle",item,version:1,done:true})).ok,true);
+ assert.equal((await action(c,{op:"transfer",assignees:["Palak","Samarth"]})).ok,true);
+ assert.equal((await action(b,{op:"submit",event_id:randomUUID(),comment:"Ready"})).ok,true);
+ assert.equal((await action(c,{op:"approve",event_id:randomUUID(),comment:"Approved"})).ok,true);
+ assert.equal(store.data.records.tasks[0].status,"Done");
+ assert.equal(store.data.records.tasks[0].approval.decided_by,"Samarth");
+ assert.equal((await mutate(b,"PATCH",id,{status:"To do"})).ok,true);
+ assert.equal((await mutate(b,"PATCH",id,{status:"Done"})).ok,true);
+ assert.equal(store.data.records.tasks[0].status,"Done");
+ const adminTask=randomUUID();
+ assert.equal((await mutate(a,"POST",adminTask,{...row,id:adminTask,assignees:["Palak"]})).ok,true);
+ assert.equal((await mutate(c,"PATCH",adminTask,{title:"Updated admin task",assignees:["Kshitij"]})).ok,true);
+ assert.equal((await mutate(c,"DELETE",adminTask,null)).ok,true);
+ assert.equal((await mutate(b,"DELETE",id,null)).ok,true);
+ assert.equal(store.data.records.tasks.length,0);
+ assert.equal((await run(store,{action:"mutate",table:"tasks",method:"POST",row})).code,"unauthorized");
+ assert.equal((await call(store,b,{action:"account",op:"suspend",username:"samarth"})).code,"forbidden");
 });
