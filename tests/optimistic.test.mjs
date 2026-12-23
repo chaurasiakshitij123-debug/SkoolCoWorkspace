@@ -97,3 +97,12 @@ test("ten pin colors, valid custom colors and contrast on bright and dark paper"
  assert.equal(c.pinAppearance({pinColor:"bad",paper:"#A5DED5"}).paper,"#A5DED5");
  assert.equal(c.pinAppearance({pinColor:"#123456"}).paper,"#123456");
 });
+
+test("chat headers render for both roles and role controls are admin-only",()=>{
+ const c=vm.createContext({cloudProfiles:[{name:"Other",role:"Member",username:"other",active:true},{name:"Admin",role:"Admin",username:"admin",active:true}],cloud:{username:"admin"},chatWith:"Team",me:()=>"Admin",groupFor:()=>null,channelAvatar:()=>"",channelName:n=>n,esc:s=>String(s),icon:()=>"",typingNames:[],member:()=>({role:"Member"}),supportsV06:()=>true,supportsV08:()=>true,supportsV09:()=>true,isAdmin:()=>false});
+ vm.runInContext(source.split("\n").find(line=>line.startsWith("function chatHeader()")),c);
+ for(const chat of ["Team","Other","Admin"]){c.chatWith=chat;assert.ok(c.chatHeader().includes("Chat options"));assert.ok(!c.chatHeader().includes("chat-role-button"))}
+ c.isAdmin=()=>true;c.chatWith="Other";assert.ok(c.chatHeader().includes("Make admin"));
+ c.chatWith="Admin";assert.ok(!c.chatHeader().includes("chat-role-button"));
+ assert.doesNotMatch(source,/\bisOwner\b/);
+});
