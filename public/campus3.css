@@ -288,5 +288,5 @@ button:not(:disabled):active{filter:brightness(.91)}
 .page-enter .pin{animation-duration:140ms;animation-delay:0ms}
 .modal-backdrop{animation-duration:90ms}
 .modal{animation-duration:120ms}
-.toast.branded-toast:not(.toast-out){animation-duration:100ms}
+.toast.branded-toast:not(.toast-out){background-position:50% 50%;animation:toastEnter 100ms cubic-bezier(.2,.83,.2,1) both}
 .chat-messages .message-new{animation-duration:100ms}
