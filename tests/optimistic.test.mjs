@@ -87,3 +87,13 @@ test("admin pinboard is absent for members on both Home and Work",()=>{
  c.isAdmin=()=>true;
  assert.ok(c.boards().includes("Palak"));
 });
+
+test("ten pin colors, valid custom colors and contrast on bright and dark paper",()=>{
+ const c=vm.createContext({});
+ vm.runInContext(slice("const pinPalette=","function pinColorForm("),c);
+ assert.equal(vm.runInContext("pinPalette.length",c),10);
+ assert.equal(c.pinAppearance({pinColor:"#ffffff"}).ink,"#000000");
+ assert.equal(c.pinAppearance({pinColor:"#000000"}).ink,"#FFFFFF");
+ assert.equal(c.pinAppearance({pinColor:"bad",paper:"#A5DED5"}).paper,"#A5DED5");
+ assert.equal(c.pinAppearance({pinColor:"#123456"}).paper,"#123456");
+});

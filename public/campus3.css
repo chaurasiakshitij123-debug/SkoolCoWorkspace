@@ -255,3 +255,15 @@ button:not(:disabled):active{filter:brightness(.91)}
 .theme-instant,.theme-instant *, .theme-instant *::before,.theme-instant *::after{transition:none!important}
 .checklist-check{transition:none!important}
 .zip-progress{position:fixed;right:16px;bottom:18px;z-index:10000;background:var(--cp-control);color:var(--ink);padding:14px 18px;border:1px solid var(--cp-edge);border-radius:12px;box-shadow:0 4px 20px #0004}
+
+/* Per-person sticky note colors. Keep text readable for any custom HEX. */
+.paper-wrap .note,.paper-wrap .note .note-person small,.paper-wrap .note .note-summary span,.paper-wrap .note .note-task .priority-tag,.paper-wrap .note .note-task .sub,.paper-wrap .note .note-tasks-empty{color:var(--note-ink,#263033)}
+.paper-wrap .note .note-summary,.paper-wrap .note .dashed-empty,.paper-wrap .note .paper-check{border-color:currentColor}
+:root[data-theme="light"] .paper-wrap .note .priority-tag{color:var(--note-ink,#263033);background:transparent}
+.paper-wrap .note .priority-tag{background:transparent}
+.pin-swatches{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 20px}
+.pin-swatch{min-height:54px;border:2px solid transparent;border-radius:9px;background:var(--swatch);color:#182322;font-size:11px;font-weight:700;padding:4px}
+.pin-swatch[aria-pressed="true"]{outline:2px solid var(--text,#888);outline-offset:2px}
+#pin-picker{width:50px;min-width:50px;height:43px;padding:4px;cursor:pointer}
+#pin-hex{min-width:0;flex:1}
+@media(max-width:390px){.pin-swatches{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -9,8 +9,17 @@ window.nativeGoogleRequest=async(url,packet)=>{
  const response=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:packet});
  return await response.text();
 };
-window.nativeSaveSession=async value=>{if(value)sessionStorage.setItem('skool-web-session',value);else sessionStorage.removeItem('skool-web-session')};
-window.nativeLoadSession=async()=>sessionStorage.getItem('skool-web-session')||'';
+// The server owns the persistent HttpOnly cookie. Migrate old tab sessions once.
+window.nativeSaveSession=async()=>{sessionStorage.removeItem('skool-web-session')};
+window.nativeLoadSession=async()=>{
+ const config=await configPromise;let legacy;
+ try{legacy=JSON.parse(sessionStorage.getItem('skool-web-session')||'null')}catch{}
+ const response=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'restoreSession',...(legacy?.token?{token:legacy.token}:{})})});
+ const result=await response.json();
+ if(!result.ok){if(result.code==='unauthorized')sessionStorage.removeItem('skool-web-session');return ''}
+ sessionStorage.removeItem('skool-web-session');
+ return JSON.stringify({provider:'google',url:config.url,key:'',username:result.username,name:result.name,role:result.role,token:result.token,expires:result.expires,anonymous:false});
+};
 window.nativeForeground=async()=>!document.hidden;
 window.nativeTheme=async mode=>{document.documentElement.style.colorScheme=mode};
 window.nativeCopy=async text=>navigator.clipboard.writeText(text);

@@ -204,3 +204,45 @@ test("batched chunk upload preserves bytes and conversation media is authorized"
  const download=await call(store,a,{action:"media",op:"getBatch",id,index:0,count:3});
  assert.ok(Buffer.concat(download.data.map(x=>Buffer.from(x,"base64"))).equals(bytes));
 });
+
+test("active admins can change roles, last admin stays active, revoked sessions cannot restore",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij");
+ assert.equal((await call(store,b,{action:"account",op:"promote",username:"kshitij"})).code,"forbidden");
+ assert.equal((await call(store,a,{action:"account",op:"demote",username:"palak"})).code,"forbidden");
+ assert.equal((await call(store,a,{action:"account",op:"promote",username:"kshitij"})).ok,true);
+ assert.equal((await call(store,b,{action:"restoreSession"})).code,"unauthorized");
+ const c=await login(store,"kshitij");
+ assert.equal((await call(store,c,{action:"restoreSession"})).role,"Admin");
+ assert.equal((await call(store,c,{action:"account",op:"demote",username:"palak"})).ok,true);
+ assert.equal((await call(store,a,{action:"sync"})).code,"unauthorized");
+ assert.equal((await call(store,c,{action:"account",op:"demote",username:"kshitij"})).code,"forbidden");
+ const member=await login(store,"palak");
+ assert.equal((await call(store,member,{action:"restoreSession"})).role,"Member");
+ const id=randomUUID(),row={id,title:"Private",description:"",assignees:["Kshitij"],status:"To do",kind:"Task",priority:"This week",link:"",due:null,brand:""};
+ assert.equal((await call(store,c,{action:"mutate",table:"tasks",method:"POST",row})).ok,true);
+ assert.equal((await call(store,member,{action:"sync",clientVersion:8,featureVersion:10})).tasks.length,0);
+});
+test("pinboard preferences are synchronized and only affect own profile",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij");
+ assert.equal((await call(store,b,{action:"pinColor",color:"red"})).ok,false);
+ assert.equal((await call(store,b,{action:"pinColor",color:"#aa55ff",username:"palak"})).pinColor,"#AA55FF");
+ let s=await call(store,a,{action:"sync",clientVersion:8,featureVersion:10});
+ assert.equal(s.profiles.find(x=>x.name==="Kshitij").pinColor,"#AA55FF");
+ assert.equal(s.profiles.find(x=>x.name==="Palak").pinColor,"");
+ assert.equal((await call(store,b,{action:"pinColor",color:""})).ok,true);
+});
+test("persistent secure cookie restores server sessions and clears on logout",async()=>{
+ const store=new MemoryStore(),opts={store,config:{secret}};
+ const loginRes=await proxy(req({action:"login",username:"kshitij",proof}),opts);
+ const original=await loginRes.json(),cookie=loginRes.headers.get("set-cookie");
+ assert.ok(original.ok);assert.match(cookie,/HttpOnly; Secure; SameSite=Strict; Max-Age=\d+/);
+ const cookieRequest=(packet,origin="https://skool-test.vercel.app")=>new Request("https://skool-test.vercel.app/api/workspace",{method:"POST",headers:{origin,"content-type":"application/json",cookie:cookie.split(";")[0]},body:JSON.stringify(packet)});
+ assert.equal((await proxy(cookieRequest({action:"restoreSession"},"https://attacker.example"),opts)).status,403);
+ const restored=await (await proxy(cookieRequest({action:"restoreSession"}),opts)).json();
+ assert.equal(restored.token,original.token);assert.equal(restored.expires,original.expires);
+ assert.equal((await (await proxy(cookieRequest({action:"sync"}),opts)).json()).code,"unauthorized");
+ const logout=await proxy(cookieRequest({action:"logout",token:original.token}),opts);
+ assert.match(logout.headers.get("set-cookie"),/Max-Age=0/);
+ const expired=await proxy(cookieRequest({action:"restoreSession"}),opts);
+ assert.equal((await expired.json()).code,"unauthorized");assert.match(expired.headers.get("set-cookie"),/Max-Age=0/);
+});
