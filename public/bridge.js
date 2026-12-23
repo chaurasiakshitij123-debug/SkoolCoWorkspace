@@ -14,11 +14,11 @@ window.nativeSaveSession=async()=>{sessionStorage.removeItem('skool-web-session'
 window.nativeLoadSession=async()=>{
  const config=await configPromise;let legacy;
  try{legacy=JSON.parse(sessionStorage.getItem('skool-web-session')||'null')}catch{}
- const response=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'restoreSession',...(legacy?.token?{token:legacy.token}:{})})});
+ const response=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'restoreSession',withSync:true,...(legacy?.token?{token:legacy.token}:{})})});
  const result=await response.json();
  if(!result.ok){if(result.code==='unauthorized')sessionStorage.removeItem('skool-web-session');return ''}
  sessionStorage.removeItem('skool-web-session');
- return JSON.stringify({provider:'google',url:config.url,key:'',username:result.username,name:result.name,role:result.role,token:result.token,expires:result.expires,anonymous:false});
+ return JSON.stringify({provider:'google',url:config.url,key:'',username:result.username,name:result.name,role:result.role,token:result.token,expires:result.expires,anonymous:false,initialSync:result.initialSync});
 };
 window.nativeForeground=async()=>!document.hidden;
 window.nativeTheme=async mode=>{document.documentElement.style.colorScheme=mode};

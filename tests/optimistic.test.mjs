@@ -106,3 +106,23 @@ test("chat headers render for both roles and role controls are admin-only",()=>{
  c.chatWith="Admin";assert.ok(!c.chatHeader().includes("chat-role-button"));
  assert.doesNotMatch(source,/\bisOwner\b/);
 });
+
+test("query selector uses all permitted tasks instead of only active tasks",()=>{
+ const c=fixture();
+ Object.assign(c,{taskOrder:xs=>xs,canUpdate:t=>!t.private,esc:String,statusLabel:s=>s==="Done"?"Approved":s});
+ vm.runInContext(slice("function queryTasks(","function refreshQueryTasks("),c);
+ c.tasks=[{id:"active",title:"Active",status:"To do"},{id:"done",title:"Finished",status:"Done"},{id:"private",title:"Private",status:"Done",private:true}];
+ assert.deepEqual(Array.from(c.queryTasks(),t=>t.id),["active","done"]);
+ assert.match(c.queryTaskOptions(c.queryTasks()),/Finished · Approved/);
+ c.tasks.push({id:"new",title:"New task",status:"Review"});
+ c.tasks=c.tasks.filter(t=>t.id!=="active");
+ assert.deepEqual(Array.from(c.queryTasks(),t=>t.id),["done","new"]);
+ assert.doesNotMatch(c.queryTaskOptions(c.queryTasks()),/Private|value="active"/);
+});
+test("dashboard tiles include task identity, date, status and progress whilst preserving click action",()=>{
+ const c=vm.createContext({taskOrder:xs=>xs,esc:String,icon:()=>"",taskFocusLabel:()=>"",formatDate:x=>x,priorityTag:()=>"<span>Task completed</span>",status:()=>"<progress value=100></progress>"});
+ vm.runInContext(slice("function taskTiles(","function listTasks("),c);
+ const html=c.taskTiles([{id:"123",title:"Finished reel",assignees:["Member"],status:"Done",due:"2026-12-23"}]);
+ for(const part of ["dashboard-task-grid","dashboard-task-tile",'data-act="task"','data-val="123"',"Finished reel","Member","2026-12-23","progress"])assert.ok(html.includes(part));
+ assert.match(c.taskTiles([]),/No tasks here yet/);
+});

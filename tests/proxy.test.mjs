@@ -172,7 +172,7 @@ test("member task management, admin privacy and admin-only decisions",async()=>{
  for(const op of ["approve","reject","changes"])assert.equal((await action(c,{op,event_id:randomUUID()})).code,"forbidden");
  assert.equal((await action(a,{op:"approve",event_id:randomUUID()})).ok,true);
  assert.equal(store.data.records.tasks[0].approval.decided_by,"Palak");
- assert.equal((await call(store,b,{action:"query",op:"create",id:randomUUID(),task_id:id,body:"Done?"})).code,"forbidden");
+ assert.equal((await call(store,b,{action:"query",op:"create",id:randomUUID(),task_id:id,body:"Done?"})).ok,true);
  const adminTask=randomUUID();
  assert.equal((await mutate(a,"POST",adminTask,{...row,id:adminTask,assignees:["Palak","Samarth"]})).ok,true);
  assert.equal((await mutate(c,"PATCH",adminTask,{title:"Access denied"})).code,"forbidden");
@@ -245,4 +245,33 @@ test("persistent secure cookie restores server sessions and clears on logout",as
  assert.match(logout.headers.get("set-cookie"),/Max-Age=0/);
  const expired=await proxy(cookieRequest({action:"restoreSession"}),opts);
  assert.equal((await expired.json()).code,"unauthorized");assert.match(expired.headers.get("set-cookie"),/Max-Age=0/);
+});
+
+test("login and cookie restore can include the authenticated workspace in one snapshot",async()=>{
+ const store=new MemoryStore(),admin=await login(store,"palak");
+ const row={id:randomUUID(),title:"Public",description:"",assignees:["Kshitij"],status:"To do",kind:"Task",priority:"This week",link:"",due:null,brand:""};
+ const privateRow={...row,id:randomUUID(),title:"Private",assignees:["Palak"]};
+ for(const task of [row,privateRow])assert.equal((await call(store,admin,{action:"mutate",table:"tasks",method:"POST",row:task})).ok,true);
+ const opts={store,config:{secret}};let snapshots=0;const oldSnapshot=store.snapshot.bind(store);store.snapshot=async()=>{snapshots++;return oldSnapshot()};
+ const bad=await run(store,{action:"login",username:"kshitij",proof:"x".repeat(43),withSync:true});assert.equal(bad.ok,false);assert.equal(bad.initialSync,undefined);
+ snapshots=0;
+ const response=await proxy(req({action:"login",username:"kshitij",proof,withSync:true}),opts);
+ const result=await response.json();assert.ok(result.ok);assert.equal(snapshots,1);assert.deepEqual(result.initialSync.tasks.map(t=>t.id),[row.id]);assert.ok(result.initialSync.snapshot);
+ const cookie=response.headers.get("set-cookie").split(";")[0];
+ const restore=new Request("https://skool-test.vercel.app/api/workspace",{method:"POST",headers:{origin:"https://skool-test.vercel.app","content-type":"application/json",cookie},body:JSON.stringify({action:"restoreSession",withSync:true})});
+ snapshots=0;const restored=await(await proxy(restore,opts)).json();assert.equal(snapshots,1);assert.deepEqual(restored.initialSync.tasks.map(t=>t.id),[row.id]);
+});
+test("query tasks track new, approved and deleted tasks across team members",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),c=await login(store,"samarth");
+ const row={id:randomUUID(),title:"Teammate task",description:"",assignees:["Kshitij"],status:"To do",kind:"Task",priority:"This week",link:"",due:null,brand:""};
+ const sync=()=>call(store,c,{action:"sync",clientVersion:8,featureVersion:10});
+ assert.equal((await sync()).tasks.length,0);
+ assert.ok((await call(store,b,{action:"mutate",table:"tasks",method:"POST",row})).ok);
+ assert.equal((await sync()).tasks[0].id,row.id);
+ assert.ok((await call(store,a,{action:"mutate",table:"tasks",method:"PATCH",id:row.id,row:{status:"Done"}})).ok);
+ assert.equal((await sync()).tasks[0].status,"Done");
+ assert.ok((await call(store,c,{action:"query",op:"create",id:randomUUID(),task_id:row.id,body:"Question about approved task"})).ok);
+ assert.ok((await call(store,b,{action:"mutate",table:"tasks",method:"DELETE",id:row.id})).ok);
+ assert.equal((await sync()).tasks.length,0);
+ assert.equal((await call(store,c,{action:"query",op:"create",id:randomUUID(),task_id:row.id,body:"Deleted"})).code,"forbidden")
 });
