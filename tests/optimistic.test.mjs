@@ -48,5 +48,30 @@ test("optimistic checklist increments version, records completion and keeps orig
 test("optimistic epoch protects in-flight sync and history, task controls are not admin-only",()=>{
  assert.match(source,/cloud!==current\|\|epoch!==fastEpoch/);
  assert.match(source,/cloud!==session\|\|epoch!==fastEpoch/);
- assert.match(source,/function canManage\(t\)\{return !!t&&!!me\(\)\}/);
+ assert.match(source,/function canManage\(t\)\{return !!t&&!!me\(\)&&/);
+});
+
+test("rapid checklist check and uncheck both render before first acknowledgement",async()=>{
+ const c=fixture(),d=deferred(),e=deferred(),sent=[];
+ c.tasks[0].checklist=[{id:"i",text:"review",done:false}];c.tasks[0].checklistVersion=0;
+ c.refreshChecklist=()=>{};c.refreshQueryTasks=()=>{};c.toast=()=>{};
+ c.googleCall=p=>{sent.push(p);return sent.length===1?d.promise:e.promise};
+ vm.runInContext(slice("function optimisticChecklist(","async function sendChecklist("),c);
+ c.queueChecklist(c.tasks[0],{command:"toggle",item:"i",done:true});
+ assert.equal(c.tasks[0].checklist[0].done,true);
+ c.queueChecklist(c.tasks[0],{command:"toggle",item:"i",done:false});
+ assert.equal(c.tasks[0].checklist[0].done,false);assert.equal(sent.length,1);
+ d.resolve({task:{...c.tasks[0],checklist:[{id:"i",text:"review",done:true}],checklistVersion:1}});
+ await new Promise(r=>setImmediate(r));assert.equal(sent.length,2);assert.equal(sent[1].version,1);assert.equal(c.tasks[0].checklist[0].done,false);
+ e.resolve({task:{...c.tasks[0],checklistVersion:2}});await new Promise(r=>setImmediate(r));assert.equal(c.activeWrites,0);assert.equal(c.tasks[0].checklist[0].done,false);
+});
+test("ZIP supports one or one hundred original files, including duplicate filenames",async()=>{
+ const c=fixture();Object.assign(c,{TextEncoder,Blob});vm.runInContext(slice("function crc32(","async function downloadBatch("),c);
+ for(const count of [1,100]){
+  const zip=c.zipStored(Array.from({length:count},(_,i)=>({name:"image.png",data:new Uint8Array([i,2,3])})));
+  const bytes=new Uint8Array(await zip.arrayBuffer()),view=new DataView(bytes.buffer);
+  assert.equal(view.getUint32(0,true),0x04034b50);
+  assert.equal(view.getUint32(bytes.length-22,true),0x06054b50);
+  assert.equal(view.getUint16(bytes.length-12,true),count);
+ }
 });

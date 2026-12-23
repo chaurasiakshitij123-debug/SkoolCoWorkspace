@@ -250,3 +250,8 @@ button:not(:disabled){touch-action:manipulation;-webkit-tap-highlight-color:tran
 button[aria-busy="true"]{cursor:progress;opacity:.72}
 button:not(:disabled):active{filter:brightness(.91)}
 @media (prefers-reduced-motion:reduce){button,.contact,.chip,.att-day{transition:none!important}}
+
+/* Instant theme and progress feedback */
+.theme-instant,.theme-instant *, .theme-instant *::before,.theme-instant *::after{transition:none!important}
+.checklist-check{transition:none!important}
+.zip-progress{position:fixed;right:16px;bottom:18px;z-index:10000;background:var(--cp-control);color:var(--ink);padding:14px 18px;border:1px solid var(--cp-edge);border-radius:12px;box-shadow:0 4px 20px #0004}

@@ -94,29 +94,26 @@ test("Supabase REST adapter uses only server API and correct RPC payload",async(
  assert.equal(calls[0][1].headers.apikey,"sb_secret_test");assert.equal(calls[0][1].headers.Authorization,undefined);
 });
 
-test("permanent personal deletion is private, cross-session, and cannot resurrect old history",async()=>{
- const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),b2=await login(store,"kshitij"),id=randomUUID(),own=randomUUID(),media=randomUUID();
+test("admin-only permanent conversation deletion erases both peers' history and exclusive media",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),c=await login(store,"samarth"),id=randomUUID(),own=randomUUID(),media=randomUUID(),other=randomUUID();
  const write=(token,row)=>call(store,token,{action:"mutate",table:"messages",method:"POST",row});
  const sync=token=>call(store,token,{action:"sync",clientVersion:8,featureVersion:10,delta:2});
- const bytes=Buffer.from("personal deletion attachment");
+ const bytes=Buffer.from("private attachment");
  for(const packet of [{op:"begin",id:media,name:"file.txt",mime:"application/octet-stream",size:bytes.length},{op:"chunk",id:media,index:0,data:bytes.toString("base64")},{op:"finish",id:media}])assert.equal((await call(store,a,{action:"media",...packet})).ok,true);
  assert.equal((await write(a,{id,recipient:"Kshitij",body:"old private message",attachment_id:media})).ok,true);
  assert.equal((await write(b,{id:own,recipient:"Palak",body:"old reply"})).ok,true);
- await call(store,b,{action:"chatAction",op:"star",id,active:true});
- const original=await sync(b2);assert.equal(original.messages.length,2);
- assert.equal((await call(store,b,{action:"deleteConversation",scope:"personal",channel:"Palak"})).ok,true);
- const after=await sync(b2);assert.equal(after.messages.length,0);assert.deepEqual(after.deletedChats,["Palak"]);assert.equal(after.stars.length,0);
- const delta=await call(store,b2,{action:"sync",clientVersion:8,featureVersion:10,delta:2,revision:original.revision,snapshot:original.snapshot,historyIDs:[id,own]});
- assert.equal(delta.delta,true);assert.equal(delta.messagePatch.remove.length,2);
- assert.equal((await call(store,b,{action:"messageSearch",query:"old"})).messages.length,0);
- assert.equal((await call(store,b,{action:"media",op:"get",id:media,index:0})).code,"forbidden");
- assert.equal((await call(store,a,{action:"media",op:"get",id:media,index:0})).data,bytes.toString("base64"));
- assert.equal((await write(b,{id:own,recipient:"Palak",body:"old reply"})).ok,false);
- assert.equal((await call(store,b,{action:"hideChat",channel:"Palak",hidden:false})).ok,true);
- assert.equal((await sync(b)).messages.length,0);
- const fresh=randomUUID();assert.equal((await write(a,{id:fresh,recipient:"Kshitij",body:"fresh message"})).ok,true);
- const latest=await sync(b);assert.deepEqual(latest.messages.map(m=>m.id),[fresh]);assert.deepEqual(latest.deletedChats,[]);
- assert.equal((await sync(a)).messages.length,3);
+ assert.equal((await write(c,{id:other,recipient:"Kshitij",body:"unrelated private"})).ok,true);
+ const original=await sync(b);
+ assert.equal((await call(store,b,{action:"deleteConversation",scope:"everyone",channel:"Palak"})).code,"forbidden");
+ assert.equal((await call(store,b,{action:"deleteConversation",scope:"personal",channel:"Palak"})).code,"forbidden");
+ assert.equal((await call(store,a,{action:"deleteConversation",scope:"everyone",channel:"Kshitij"})).ok,true);
+ assert.deepEqual((await sync(b)).messages.map(x=>x.id),[other]);
+ assert.equal((await sync(a)).messages.length,0);
+ const delta=await call(store,b,{action:"sync",clientVersion:8,featureVersion:10,delta:2,revision:original.revision,snapshot:original.snapshot});
+ assert.equal(delta.messagePatch.remove.length,2);
+ assert.equal(store.files.size,0);
+ const fresh=randomUUID();assert.equal((await write(a,{id:fresh,recipient:"Kshitij",body:"fresh"})).ok,true);
+ assert.ok((await sync(b)).messages.some(m=>m.id===fresh));
 });
 test("admin group deletion erases group history, scheduled sends and only unshared media",async()=>{
  const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),group="group:"+randomUUID();
@@ -160,36 +157,50 @@ test("team attendance is admin-only; shifts are idempotent and monthly history s
  assert.equal((await call(store,b,{action:"mutate",table:"tasks",method:"POST",row:{id:randomUUID()}})).ok,false);
 });
 
-test("active members have full task permissions for other teammates and admins",async()=>{
+test("member task management, admin privacy and admin-only decisions",async()=>{
  const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),c=await login(store,"samarth");
- const id=randomUUID(),item=randomUUID(),row={id,title:"Member-created task",description:"For other teammates",assignees:["Palak","Samarth"],status:"To do",kind:"Task",priority:"This week",link:"",due:null,brand:"Test"};
+ const id=randomUUID(),item=randomUUID(),row={id,title:"Member-created task",description:"For other teammates",assignees:["Samarth"],status:"To do",kind:"Task",priority:"This week",link:"",due:null,brand:"Test"};
  const mutate=(token,method,id,row)=>call(store,token,{action:"mutate",table:"tasks",method,id,row});
  const action=(token,packet)=>call(store,token,{action:"taskAction",id,...packet});
  assert.equal((await mutate(b,"POST",id,row)).ok,true);
- assert.equal(store.data.records.tasks[0].created_by,"Kshitij");
- assert.deepEqual(store.data.records.tasks[0].assignees,["Palak","Samarth"]);
- // A different member may edit a task even after being removed from its assignment.
- assert.equal((await mutate(b,"PATCH",id,{title:"Edited by member",assignees:["Palak"]})).ok,true);
- assert.equal((await mutate(c,"PATCH",id,{description:"Edited by unassigned member",references:["https://example.com/reference"],link:"https://example.com/work",status:"In progress",created_by:"Forged"})).ok,true);
- assert.equal(store.data.records.tasks[0].created_by,"Kshitij");
+ assert.equal((await mutate(c,"PATCH",id,{title:"Edited",assignees:["Kshitij"]})).ok,true);
  assert.equal((await action(c,{op:"deadline",previous:null,due:"2027-01-05"})).ok,true);
  assert.equal((await action(c,{op:"checklist",command:"add",item,version:0,text:"Check design"})).ok,true);
- assert.equal((await mutate(c,"PATCH",id,{status:"Done"})).ok,false);
  assert.equal((await action(b,{op:"checklist",command:"toggle",item,version:1,done:true})).ok,true);
- assert.equal((await action(c,{op:"transfer",assignees:["Palak","Samarth"]})).ok,true);
+ assert.equal((await mutate(b,"PATCH",id,{status:"Done"})).code,"forbidden");
  assert.equal((await action(b,{op:"submit",event_id:randomUUID(),comment:"Ready"})).ok,true);
- assert.equal((await action(c,{op:"approve",event_id:randomUUID(),comment:"Approved"})).ok,true);
- assert.equal(store.data.records.tasks[0].status,"Done");
- assert.equal(store.data.records.tasks[0].approval.decided_by,"Samarth");
- assert.equal((await mutate(b,"PATCH",id,{status:"To do"})).ok,true);
- assert.equal((await mutate(b,"PATCH",id,{status:"Done"})).ok,true);
- assert.equal(store.data.records.tasks[0].status,"Done");
+ for(const op of ["approve","reject","changes"])assert.equal((await action(c,{op,event_id:randomUUID()})).code,"forbidden");
+ assert.equal((await action(a,{op:"approve",event_id:randomUUID()})).ok,true);
+ assert.equal(store.data.records.tasks[0].approval.decided_by,"Palak");
+ assert.equal((await call(store,b,{action:"query",op:"create",id:randomUUID(),task_id:id,body:"Done?"})).code,"forbidden");
  const adminTask=randomUUID();
- assert.equal((await mutate(a,"POST",adminTask,{...row,id:adminTask,assignees:["Palak"]})).ok,true);
- assert.equal((await mutate(c,"PATCH",adminTask,{title:"Updated admin task",assignees:["Kshitij"]})).ok,true);
- assert.equal((await mutate(c,"DELETE",adminTask,null)).ok,true);
+ assert.equal((await mutate(a,"POST",adminTask,{...row,id:adminTask,assignees:["Palak","Samarth"]})).ok,true);
+ assert.equal((await mutate(c,"PATCH",adminTask,{title:"Access denied"})).code,"forbidden");
+ assert.equal((await mutate(c,"DELETE",adminTask,null)).code,"forbidden");
+ assert.equal((await mutate(c,"PATCH",id,{assignees:["Palak"]})).code,"forbidden");
+ assert.equal((await call(store,c,{action:"taskAction",op:"focus",id:adminTask,active:true})).code,"forbidden");
+ assert.equal((await call(store,c,{action:"query",op:"create",id:randomUUID(),task_id:adminTask,body:"Private?"})).code,"forbidden");
+ assert.equal((await call(store,c,{action:"mutate",table:"task_comments",method:"POST",row:{id:randomUUID(),task_id:adminTask,body:"Private?"}})).ok,false);
+ assert.equal((await call(store,a,{action:"mutate",table:"task_comments",method:"POST",row:{id:randomUUID(),task_id:adminTask,body:"Admin note"}})).ok,true);
+ const sync=token=>call(store,token,{action:"sync",clientVersion:8,featureVersion:10});
+ const member=await sync(c),admin=await sync(a);
+ assert.deepEqual(member.tasks.map(t=>t.id),[id]);assert.ok(!member.comments.some(x=>x.task_id===adminTask));assert.equal(admin.tasks.length,2);
  assert.equal((await mutate(b,"DELETE",id,null)).ok,true);
- assert.equal(store.data.records.tasks.length,0);
- assert.equal((await run(store,{action:"mutate",table:"tasks",method:"POST",row})).code,"unauthorized");
- assert.equal((await call(store,b,{action:"account",op:"suspend",username:"samarth"})).code,"forbidden");
+ assert.equal((await call(store,b,{action:"query",op:"create",id:randomUUID(),task_id:id,body:"Deleted?"})).code,"forbidden");
+});
+test("batched chunk upload preserves bytes and conversation media is authorized",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),c=await login(store,"samarth"),id=randomUUID();
+ const bytes=Buffer.alloc(384*1024*2+9,42),parts=[0,1,2].map(index=>({index,data:bytes.subarray(index*384*1024,(index+1)*384*1024).toString("base64")}));
+ const media=p=>call(store,b,{action:"media",id,...p});
+ assert.equal((await media({op:"begin",name:"original.bin",mime:"application/octet-stream",size:bytes.length})).ok,true);
+ assert.equal((await media({op:"chunkBatch",parts})).ok,true);
+ assert.equal((await media({op:"chunkBatch",parts})).ok,true);
+ assert.equal(store.files.size,3);
+ assert.equal((await media({op:"finish"})).ok,true);
+ assert.equal((await call(store,b,{action:"mutate",table:"messages",method:"POST",row:{id:randomUUID(),recipient:"Palak",body:"file",attachment_id:id}})).ok,true);
+ const list=await call(store,a,{action:"conversationMedia",channel:"Kshitij"});
+ assert.deepEqual(list.files.map(x=>x.name),["original.bin"]);
+ assert.equal((await call(store,c,{action:"conversationMedia",channel:"Kshitij"})).files.length,0);
+ const download=await call(store,a,{action:"media",op:"getBatch",id,index:0,count:3});
+ assert.ok(Buffer.concat(download.data.map(x=>Buffer.from(x,"base64"))).equals(bytes));
 });

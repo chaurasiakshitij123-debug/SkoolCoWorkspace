@@ -263,23 +263,25 @@ function closeModal(){annotationState=null;if(mediaPreviewURL){URL.revokeObjectU
 const titlebar=t=>'<div class="titlebar"><h2>'+esc(t)+'</h2><button class="icon-btn" data-act="close" aria-label="Close">'+icon("close")+'</button></div>';
 function personNote(n){selectedPerson=n;let list=tasks.filter(t=>assigned(t,n)&&recentTask(t));modal(titlebar(n+"’s daily tasks")+'<div class="row" style="margin-bottom:19px">'+avatar(n)+'<div><b>'+list.filter(t=>t.status!=="Done").length+' active tasks</b><div class="sub">'+list.filter(t=>t.status==="Done").length+' completed</div></div>'+'<button class="button primary small" style="margin-left:auto" data-act="assign-person" data-val="'+esc(n)+'">'+icon("plus")+' Assign task</button>'+'</div>'+listTasks(list))}
 function validLink(x){if(!x)return true;try{let u=new URL(x);return ['https:','http:'].includes(u.protocol)}catch{return false}}
-function taskForm(t=null,assignee=me()){requestAnimationFrame(renumberLinks);let selected=t?.direct||t?.assignees||[assignee];modal(titlebar(t?"Edit task":"Create a task")+'<form id="task-form" data-id="'+esc(t?.id||"")+'"><div class="field"><label>Task title</label><input name="title" required maxlength="140" value="'+esc(t?.title)+'" placeholder="e.g. Final reel changes"></div><div class="field"><label>Brand / client</label><input name="brand" maxlength="80" value="'+esc(t?.brand||"")+'" placeholder="e.g. Gambol" '+(!supportsV06()?"disabled":"")+'></div><div class="field"><label>Description</label><textarea name="description" maxlength="6000" placeholder="What needs to be done?">'+esc(t?.description)+'</textarea></div><div class="field"><div class="between"><label>Assign to</label><button type="button" class="button small" data-act="select-all">Everyone</button></div>'+groupChoice(t)+'<div class="assigns">'+employees.map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(selected.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div></div><div class="formgrid"><div class="field"><label>Deadline</label><input type="date" name="due" value="'+esc(t?.due||addDays(7))+'"></div><div class="field"><label>Status</label><select name="status">'+statuses.map(x=>'<option value="'+x+'" '+(t?.status===x?"selected":"")+'>'+statusLabel(x)+'</option>').join("")+'</select></div></div><div class="v10-links">'+taskLinkInputs(t)+'</div><div class="row wrap"><button type="button" class="button" data-act="task-link-add" data-val="references">+ Add reference</button><button type="button" class="button" data-act="task-link-add" data-val="links">+ Add link</button></div>'+(!t?'<div class="field"><label>Bulk assignments (optional, one per line)</label><textarea name="bulk_titles" placeholder="Title | Brand | YYYY-MM-DD | Employee names, comma-separated (or title only)"></textarea></div>':"")+(!t?mediaPicker():attachmentHTML(t.attachment))+'<div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">'+icon("check")+(t?" Save changes":" Create task")+'</button></div></form>')}
-function canManage(t){return !!t&&!!me()}
+function taskForm(t=null,assignee=me()){requestAnimationFrame(renumberLinks);let selected=t?.direct||t?.assignees||[assignee];modal(titlebar(t?"Edit task":"Create a task")+'<form id="task-form" data-id="'+esc(t?.id||"")+'"><div class="field"><label>Task title</label><input name="title" required maxlength="140" value="'+esc(t?.title)+'" placeholder="e.g. Final reel changes"></div><div class="field"><label>Brand / client</label><input name="brand" maxlength="80" value="'+esc(t?.brand||"")+'" placeholder="e.g. Gambol" '+(!supportsV06()?"disabled":"")+'></div><div class="field"><label>Description</label><textarea name="description" maxlength="6000" placeholder="What needs to be done?">'+esc(t?.description)+'</textarea></div><div class="field"><div class="between"><label>Assign to</label><button type="button" class="button small" data-act="select-all">Everyone</button></div>'+groupChoice(t)+'<div class="assigns">'+taskPeople().map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(selected.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div></div><div class="formgrid"><div class="field"><label>Deadline</label><input type="date" name="due" value="'+esc(t?.due||addDays(7))+'"></div><div class="field"><label>Status</label><select name="status">'+taskStatuses(t).map(x=>'<option value="'+x+'" '+(t?.status===x?"selected":"")+'>'+statusLabel(x)+'</option>').join("")+'</select></div></div><div class="v10-links">'+taskLinkInputs(t)+'</div><div class="row wrap"><button type="button" class="button" data-act="task-link-add" data-val="references">+ Add reference</button><button type="button" class="button" data-act="task-link-add" data-val="links">+ Add link</button></div>'+(!t?'<div class="field"><label>Bulk assignments (optional, one per line)</label><textarea name="bulk_titles" placeholder="Title | Brand | YYYY-MM-DD | Employee names, comma-separated (or title only)"></textarea></div>':"")+(!t?mediaPicker():attachmentHTML(t.attachment))+'<div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">'+icon("check")+(t?" Save changes":" Create task")+'</button></div></form>')}
+function taskPeople(){return employees.filter(p=>isAdmin()||p.role!=="Admin")}
+function taskStatuses(t){return statuses.filter(x=>isAdmin()||x!=="Done"||t?.status==="Done")}
+function canManage(t){return !!t&&!!me()&&(isAdmin()||!(t.assignees||[]).some(n=>member(n).role==="Admin"))}
 function canUpdate(t){return canManage(t)}
 function taskDetail(id){
  const t=tasks.find(x=>x.id===id);
  if(!t){toast("Task no longer exists");closeModal();return}
  const editable=canUpdate(t),pending=t.approval?.status==="Pending",old=comments.filter(c=>c.task_id===id).sort((a,b)=>a.created_at.localeCompare(b.created_at));
  modal(titlebar(t.title)+'<div class="assign-detail"><div><small class="sub">Assigned to</small><div class="tags">'+t.assignees.map(tag).join("")+'</div></div>'+(canManage(t)?'<button class="button small" data-act="reassign" data-val="'+id+'">'+icon("people")+' Change assignees</button>':"")+'</div><div class="row wrap task-detail-state">'+priorityTag(t)+status(t)+'</div><div class="callout">'+esc([t.brand,t.kind,"Due "+formatDate(t.due),"Assigned by "+t.created_by].filter(Boolean).join(" · "))+'</div>'+deadlineForm(t)+(t.description?'<p class="cpDescription">'+esc(t.description)+'</p>':"")+attachmentHTML(t.attachment)+
- (editable&&!pending?'<form id="task-update" data-id="'+id+'"><div class="formgrid"><div class="field"><label>Status</label><select name="status">'+statuses.map(x=>'<option value="'+x+'" '+(t.status===x?"selected":"")+'>'+statusLabel(x)+'</option>').join("")+'</select></div><div class="field"><label>Work / Drive link</label><input name="link" type="url" value="'+esc(t.link)+'" placeholder="https://drive.google.com/…"></div></div><div class="actions"><button class="button small">Save status / link</button></div></form>':"")+
+ (editable&&!pending?'<form id="task-update" data-id="'+id+'"><div class="formgrid"><div class="field"><label>Status</label><select name="status">'+taskStatuses(t).map(x=>'<option value="'+x+'" '+(t.status===x?"selected":"")+'>'+statusLabel(x)+'</option>').join("")+'</select></div><div class="field"><label>Work / Drive link</label><input name="link" type="url" value="'+esc(t.link)+'" placeholder="https://drive.google.com/…"></div></div><div class="actions"><button class="button small">Save status / link</button></div></form>':"")+
  taskLinkDisplay(t)+(t.link&&!t.links?.length?'<p><button class="link" data-act="open-link" data-val="'+esc(t.link)+'">'+icon("link")+' Open shared link</button></p>':"")+
- '<section class="revision-checklist" data-task="'+esc(id)+'" data-signature="'+esc(JSON.stringify([t.checklistVersion||0,t.status,canUpdate(t)]))+'">'+checklistHTML(t)+'</section>'+taskWorkflowHTML(t)+
+ '<section class="revision-checklist" data-task="'+esc(id)+'" data-signature="'+esc(JSON.stringify([t.checklistVersion||0,t.status,canUpdate(t),t.checklist]))+'">'+checklistHTML(t)+'</section>'+taskWorkflowHTML(t)+
  (old.length?'<details class="task-history"><summary>Previous activity &amp; attachments</summary>'+old.map(c=>'<div class="comment"><small>'+esc(c.author)+' · '+formatDate(c.created_at)+'</small>'+esc(c.body)+attachmentHTML(c.attachment)+'</div>').join("")+'</details>':"")+
  (canManage(t)?'<div class="actions"><button class="button small" data-act="edit-task" data-val="'+id+'">'+icon("edit")+' Edit task</button><button class="button danger small" data-act="delete-task" data-val="'+id+'">Delete</button></div>':"")+(selectedPerson?'<button class="button small" data-act="person-note" data-val="'+esc(selectedPerson)+'">'+icon("left")+' Back to notes</button>':""));
 }
 function connectionForm(){modal(titlebar("Connect Google workspace")+`<div class="callout">One-time setup in your existing Google account. Deploy the included Apps Script, then paste its /exec URL here. Never enter your Google password. <button class="link" type="button" data-act="open-link" data-val="https://script.google.com/home">Open Google Apps Script</button></div><form id="connect-form"><div class="field"><label>Google web app URL</label><input name="url" required type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(isGoogleURL(state.cloud.url)?state.cloud.url:"")}"></div><div class="field"><label>Admin username</label><input name="username" value="palak" readonly></div><div class="field"><label>Campus by Skool Co. admin password</label><input name="password" type="password" required minlength="8" maxlength="64" autocomplete="current-password" placeholder="Your workspace password (not Gmail)"></div><div class="field"><label>One-time setup code (first connection only)</label><input name="bootstrap" type="password" autocomplete="off" placeholder="From initializeWorkspace execution log"></div><p class="error" id="connection-error"></p><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">Connect & sign in</button></div></form>`,true)}
 
-function reassignForm(id){let t=tasks.find(x=>x.id===id);if(!t||!canManage(t))throw Error("Task is unavailable.");modal(titlebar("Change assignees")+'<p class="muted">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="reassign-form" data-id="'+esc(id)+'"><div class="field"><div class="between"><label>Assign to</label><button type="button" class="button small" data-act="select-all">Select everyone</button></div><div class="assigns">'+employees.map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(t.assignees.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div></div><div class="actions"><button type="button" class="button" data-act="task" data-val="'+id+'">Cancel</button><button class="button primary">Save assignment</button></div></form>',true)}
+function reassignForm(id){let t=tasks.find(x=>x.id===id);if(!t||!canManage(t))throw Error("Task is unavailable.");modal(titlebar("Change assignees")+'<p class="muted">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="reassign-form" data-id="'+esc(id)+'"><div class="field"><div class="between"><label>Assign to</label><button type="button" class="button small" data-act="select-all">Select everyone</button></div><div class="assigns">'+taskPeople().map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(t.assignees.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div></div><div class="actions"><button type="button" class="button" data-act="task" data-val="'+id+'">Cancel</button><button class="button primary">Save assignment</button></div></form>',true)}
 async function readPhoto(file,logo=false){if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>12*1024*1024)throw Error("Choose a JPG, PNG or WebP under 12 MB.");let data=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});let img=await new Promise((resolve,reject)=>{let i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error("Could not read image"));i.src=data});let c=document.createElement("canvas");c.width=c.height=160;let ctx=c.getContext("2d"),min=Math.min(img.width,img.height);ctx.fillStyle="#23282a";ctx.fillRect(0,0,160,160);if(logo){const scale=140/Math.max(img.width,img.height),w=img.width*scale,h=img.height*scale;ctx.drawImage(img,(160-w)/2,(160-h)/2,w,h)}else ctx.drawImage(img,(img.width-min)/2,(img.height-min)/2,min,min,0,0,160,160);let out=c.toDataURL("image/jpeg",.72);if(out.length>48000)out=c.toDataURL("image/jpeg",.45);if(!safePhoto(out))throw Error("Could not resize the profile image.");return out}
 async function updatePhoto(photo){if(photo&&!safePhoto(photo))throw Error("Invalid profile photo");if(cloud){if(cloud.provider==="google"){if(photo.length>46000)throw Error("Photo is too large, choose a smaller image.");await googleCall({action:"photo",photo})}else await api("rpc/update_office_photo","POST",{p_photo:photo});while(syncing)await new Promise(r=>setTimeout(r,60));await pull();}else{state.profiles[me()]={...(state.profiles[me()]||{}),photo};localData();save()}if(page==="Profile"){$(".profile-body").innerHTML=profileContent()}render();toast(photo?"Profile photo updated":"Profile photo removed")}
 const b64encode=obj=>btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -300,7 +302,7 @@ if(typeof window.nativeGoogleStart==="function"){
  });
 }
 async function googleRequest(url,packet){if(!isGoogleURL(url))throw Error("Use your published Google Apps Script /exec URL.");if(!window.nativeGoogleRequest)throw Error("Start the Campus by Skool Co. website server to connect.");const raw=await window.nativeGoogleRequest(url,JSON.stringify(packet));let j=typeof raw==="string"?JSON.parse(raw):raw;if(!j?.ok){let e=Error(j?.error||"Campus workspace request failed");e.code=j?.code||"server";throw e}return j}
-async function googleCall(packet){if(!cloud||cloud.provider!=="google")throw Error("Not connected to Campus workspace");const write=!["sync","typing","backgroundEvents","salt","history","messageSearch","attendanceMonth"].includes(packet.action)&&!(packet.action==="media"&&["get","getBatch"].includes(packet.op));const session=cloud;if(write)activeWrites++;
+async function googleCall(packet){if(!cloud||cloud.provider!=="google")throw Error("Not connected to Campus workspace");const write=!["sync","typing","backgroundEvents","salt","history","messageSearch","attendanceMonth","conversationMedia"].includes(packet.action)&&!(packet.action==="media"&&["get","getBatch"].includes(packet.op));const session=cloud;if(write)activeWrites++;
  try{
   const payload={...packet,token:session.token};
   try{return await googleRequest(session.url,payload)}
@@ -382,7 +384,7 @@ const fastLocks=new Map();
 async function pull(initial=false){if(!cloud||syncing||historyLoading||activeWrites&&!initial)return;syncing=true;lastSyncAttempt=Date.now();const epoch=fastEpoch;try{
  let p,t,c,m,q=[],cal=[];const current=cloud;if(cloud.provider==="google"){await refreshSession();const periodic=Date.now()-lastFullSync>120000;let j=await googleCall({action:"sync",revision:initial||periodic?null:googleRevision,snapshot:initial?"":syncSnapshot,historyIDs:[...historyIDs],delta:2,clientVersion:8,featureVersion:10,attendanceDay:campus.attendanceDay||campus.teamAttendance?.today||istDay(Date.now()),channel:page==="Chat"?chatWith:""});if(cloud!==current||epoch!==fastEpoch)return;if(!j.unchanged){try{j=assembleSnapshot(j);lastFullSync=Date.now()}catch(e){syncSnapshot="";syncBaseline=null;googleRevision=null;throw e}}const onlineBefore=cloudHealthy;cloudHealthy=true;const prevVersion=apiVersion;apiVersion=j.apiVersion||5;if(!j.unchanged){const self=j.profiles?.find(x=>x.name===cloud.name);if(self&&self.role!==cloud.role){cloud.role=self.role;renderedIdentity="";attendanceCache.clear();attendanceLoading.clear();attendancePerson="";}campus=j.campus||{};brands=j.brands||[];scheduled=j.scheduled||[];remoteOlder=j.older||{};}presence=j.presence||{};updatePresence();typingNames=Array.isArray(j.typing)?j.typing:[];updateTyping();if(j.unchanged){if(page==="Chat"&&supportsV10())queueReceipts();checkDueReminders();if(started&&(!onlineBefore||prevVersion!==apiVersion))render();return}googleRevision=j.revision;[p,t,c,m]=[j.profiles,j.tasks,j.comments,j.messages];q=Array.isArray(j.queries)?j.queries:[];cal=Array.isArray(j.calendar)?j.calendar:[];deletedChats=new Set(j.deletedChats||[]);hiddenChats=new Set((j.hiddenChats||[]).filter(n=>!deletedChats.has(n)));groups=Array.isArray(j.groups)?j.groups:[];stars=new Set(Array.isArray(j.stars)?j.stars:[]);calendarRules=Array.isArray(j.calendarRules)?j.calendarRules:[];ownMobile=j.mobile||"";if(![p,t,c,m].every(Array.isArray))throw Error("Invalid sync response")}else{[p,t,c,m]=await Promise.all([api("profiles","GET",null,"select=name,role,photo,username,active,removed"),api("tasks","GET",null,"select=*&order=created_at.desc"),api("task_comments","GET",null,"select=*&order=created_at.asc"),api("messages","GET",null,"select=*&order=created_at.desc&limit=1000")]);}
  if(!cloud)return;cloudProfiles=p;let mapped=p.filter(x=>x.active!==false&&!x.removed).map(x=>({...makeMember(x.name,x.photo),...x}));if(!mapped.find(x=>x.name===cloud.name)){if(!initial&&cloud.username){await forceMemberSignOut();return}throw Error("This account is not an approved workspace member.");}let oldTasks=tasks;const oldTaskById=new Map(oldTasks.map(t=>[t.id,t]));const incoming=m.filter(x=>x.sender!==me()&&!x.deleted&&!seenIDs.has(x.id));let newTasks=t.filter(x=>x.assignees.includes(me())&&!oldTaskById.get(x.id)?.assignees.includes(me())&&x.created_by!==me());let changed=t.filter(x=>{let old=oldTaskById.get(x.id);return old&&old.status!==x.status&&(x.created_by===me()||x.assignees.includes(me()))});
- const oldQueries=queries,oldCal=calendarEntries;const different=true;employees=mapped;tasks=t;comments=c;messages=m;refreshChecklist();queries=q;calendarEntries=cal;for(const entry of m)outbox.delete(entry.id);if(mediaCache.size){const accessible=new Set([...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).map(a=>a.id));for(const [id,cached] of mediaCache)if(!accessible.has(id)){URL.revokeObjectURL(cached.url);mediaCache.delete(id)}}const wasOnline=cloudHealthy;cloudHealthy=true;
+ const oldQueries=queries,oldCal=calendarEntries;const different=true;employees=mapped;tasks=t;comments=c;messages=m;refreshChecklist();refreshQueryTasks();queries=q;calendarEntries=cal;for(const entry of m)outbox.delete(entry.id);if(mediaCache.size){const accessible=new Set([...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).map(a=>a.id));for(const [id,cached] of mediaCache)if(!accessible.has(id)){URL.revokeObjectURL(cached.url);mediaCache.delete(id)}}const wasOnline=cloudHealthy;cloudHealthy=true;
  for(const x of m)seenIDs.add(x.id);if(!initial){for(const event of cal){let prev=oldCal.find(x=>x.id===event.id);if(event.kind==="leave"&&!prev&&event.author!==me()&&isAdmin()&&event.status==="Pending")notify("New leave request",event.author+" · "+formatDate(event.start),{type:"calendar",id:event.id},event.author);else if(event.kind==="leave"&&prev&&prev.status!==event.status&&event.author===me()&&event.updated_by!==me())notify("Leave "+event.status.toLowerCase(),formatDate(event.start),{type:"calendar",id:event.id});}for(const item of q){const previous=oldQueries.find(x=>x.id===item.id),last=item.events?.at(-1);if((!previous&&item.author!==me()&&isAdmin())||(previous&&item.updated_at!==previous.updated_at&&last?.author!==me()))notify(previous?"Query updated":"New task query",item.task_title,{type:"query",id:item.id},last?.author||item.author)}incoming.forEach(x=>notify(groupFor(x.recipient)?groupFor(x.recipient).name+" · "+x.sender:"Message from "+x.sender,(x.body||x.attachment?.name||"Attachment").slice(0,160),{type:"chat",channel:messageChannel(x)},x.sender));newTasks.forEach(x=>notify("New assigned task",x.title,{type:"task",id:x.id},x.created_by));changed.forEach(x=>notify("Task updated",x.title+" · "+statusLabel(x.status),{type:"task",id:x.id}));for(const x of t){const prev=oldTaskById.get(x.id);if(prev&&(prev.due||null)!==(x.due||null)&&x.deadlineBy!==me()&&(isAdmin()||x.assignees.includes(me())||x.created_by===me()))notify("Deadline changed",x.title+" · "+formatDate(x.due),{type:"task",id:x.id},x.deadlineBy||"")}}
  approvalNotifications(oldTasks,t,initial);if(supportsV10())queueReceipts();checkDueReminders();
  if(started&&(different||!wasOnline)){if(activeModal)refreshAfterModal=true;else render();}
@@ -399,7 +401,7 @@ function putLocalMessage(id,value){
  const i=messages.findIndex(m=>m.id===id);
  messages=value?(i<0?[value,...messages].sort((a,b)=>b.created_at.localeCompare(a.created_at)):messages.map(m=>m.id===id?value:m)):messages.filter(m=>m.id!==id);
 }
-function redrawFast(){if(!started)return;if(page==="Chat")refreshChat(false);else render();refreshChecklist()}
+function redrawFast(){if(!started)return;if(page==="Chat")refreshChat(false);else render();refreshChecklist();refreshQueryTasks()}
 async function fastTransaction(key,apply,request,accept,rollback){
  const session=cloud;if(!session||session.provider!=="google")throw Error("Connect to Campus first");
  if(fastLocks.has(key))throw Error("This item is still saving. Try again in a moment.");
@@ -424,6 +426,13 @@ function taskPreview(before,row,id){
   merged.direct=direct;merged.groupName=group.name;merged.assignees=[...new Set([...direct,...group.members])];
  }else if(!merged.groupId){delete merged.direct;delete merged.groupName}
  return merged
+}
+async function showTaskSaving(id,work){
+ const promise=work();taskDetail(id);
+ const panel=$(".revision-checklist");
+ const same=()=>panel?.isConnected&&panel.dataset.task===id;
+ try{const result=await promise;if(same())taskDetail(id);return result}
+ catch(e){if(same())taskDetail(id);throw e}
 }
 async function saveTaskFormFast(form,save){
  const session=cloud,backdrop=form.closest(".modal-backdrop");
@@ -497,7 +506,7 @@ function taskWorkflowHTML(t){
  (a?'<div class="approval-state" data-approval="'+esc(a.status)+'"><b>'+esc(a.status)+'</b><small>'+esc(a.by)+(a.decided_by?' · reviewed by '+esc(a.decided_by):' · submitted '+formatDate(a.at))+'</small></div>':"")+
  '<div class="row wrap">'+(allowed&&t.status!=="Done"&&!pending?'<button class="button primary small" data-act="task-submit" data-val="'+t.id+'">Submit for approval</button>':"")+
  (pending&&allowed?'<button class="button small" data-act="task-withdraw" data-val="'+esc(t.id)+'">Withdraw approval request</button>':"")+
- (pending&&allowed?['approve','changes','reject'].map(op=>'<button class="button '+(op==="approve"?"primary":op==="reject"?"danger":"")+' small" data-act="task-decision" data-val="'+t.id+'" data-operation="'+op+'">'+({approve:"Approve",changes:"Request changes",reject:"Reject"}[op])+'</button>').join(""):"")+
+ (pending&&allowed&&isAdmin()?['approve','changes','reject'].map(op=>'<button class="button '+(op==="approve"?"primary":op==="reject"?"danger":"")+' small" data-act="task-decision" data-val="'+t.id+'" data-operation="'+op+'">'+({approve:"Approve",changes:"Request changes",reject:"Reject"}[op])+'</button>').join(""):"")+
  '<button class="button small" data-act="task-menu" data-val="'+t.id+'">Task actions '+icon("more")+'</button></div>'+
  ((t.history||[]).length?'<details class="task-history"><summary>Recent activity</summary>'+t.history.slice().reverse().map(x=>'<div><small>'+esc(x.by)+' · '+formatDate(x.at)+'</small><p>'+esc(x.action)+'</p></div>').join("")+'</details>':"")+'</section>';
 }
@@ -507,11 +516,11 @@ function taskActionMenu(id){
  modal(titlebar(t.title)+'<div class="message-action-list">'+btn("task","Open task")+btn("task-share","Share in chat")+(canUpdate(t)?(t.status!=="Done"&&t.approval?.status!=="Pending"?btn("task-submit","Submit finished work for approval")+btn("task-focus",t.focus?"Remove first priority":"Work on this first"):t.status==="Done"?btn("complete","Reopen task"):"")+btn("task-transfer","Transfer task")+btn("task","Change status / work link"):"")+'</div>',true);
 }
 function taskSubmitForm(id,op="submit"){
- const t=tasks.find(x=>x.id===id);if(!t)throw Error("Task unavailable");
+ const t=tasks.find(x=>x.id===id);if(!canUpdate(t)||op!=="submit"&&!isAdmin())throw Error("Admin approval required");
  const title=({submit:"Submit work for approval",approve:"Approve completed work",changes:"Request changes",reject:"Reject submission"})[op];
  modal(titlebar(title)+'<p class="sub">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="task-approval-form" data-id="'+esc(id)+'" data-operation="'+op+'">'+(op==="submit"?'<div class="field"><label>Work / Drive link</label><input name="link" type="url" value="'+esc(t.link||"")+'" placeholder="https://…"></div>':"")+'<div class="field"><label>'+ (op==="submit"?"Submission notes":op==="approve"?"Approval note (optional)":"Revision items (one per line)")+'</label><textarea name="comment" maxlength="2000"></textarea></div>'+(op==="submit"?mediaPicker():"")+'<div class="actions"><button type="button" class="button" data-act="task" data-val="'+esc(id)+'">Back</button><button class="button '+(op==="reject"?"danger":"primary")+'">'+esc(title)+'</button></div></form>',true)
 }
-function taskTransferForm(id){const t=tasks.find(x=>x.id===id);if(!t||!canUpdate(t))throw Error("Task transfer is not permitted");modal(titlebar("Transfer task")+'<p class="sub">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="task-transfer-form" data-id="'+esc(id)+'"><div class="assigns">'+employees.map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(t.assignees.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div><div class="actions"><button type="button" class="button" data-act="task" data-val="'+esc(id)+'">Cancel</button><button class="button primary">Transfer</button></div></form>',true)}
+function taskTransferForm(id){const t=tasks.find(x=>x.id===id);if(!t||!canUpdate(t))throw Error("Task transfer is not permitted");modal(titlebar("Transfer task")+'<p class="sub">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="task-transfer-form" data-id="'+esc(id)+'"><div class="assigns">'+taskPeople().map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(t.assignees.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div><div class="actions"><button type="button" class="button" data-act="task" data-val="'+esc(id)+'">Cancel</button><button class="button primary">Transfer</button></div></form>',true)}
 function taskShareForm(id){const t=tasks.find(x=>x.id===id);if(!t)throw Error("Task unavailable");modal(titlebar("Share task in chat")+'<p>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="task-share-form" data-id="'+esc(id)+'"><div class="field"><label>Conversation</label><select name="recipient">'+channels().map(n=>'<option value="'+esc(n)+'">'+esc(channelName(n))+'</option>').join("")+'</select></div><div class="actions"><button class="button primary">Share task</button></div></form>',true)}
 function reactionHTML(m){
  if(!supportsV09()||m.deleted||m.delivery||!m.reactions?.length)return "";
@@ -525,8 +534,8 @@ function insertEmoji(e){const input=$('#chat-form input[name="body"]');if(!input
 function messageMediaHTML(m){
  const files=attachmentsOf(m);
  if(!files.length)return m.pendingNames?.length?'<div class="sub batch-pending">'+esc(m.pendingNames.join(", "))+'</div>':"";
- if(files.length===1)return chatAttachment(files[0]);
- return '<div class="batch-card"><div class="between"><b>'+files.length+' files</b>'+(supportsV09()&&!m.delivery?'<button class="button small" data-act="batch-download" data-val="'+esc(m.id)+'">Download ZIP</button>':"")+'</div><div class="batch-media">'+files.map(chatAttachment).join("")+'</div></div>';
+
+ return '<div class="batch-card"><div class="between"><b>'+files.length+' files</b>'+(supportsV09()&&!m.delivery?'<button class="button small" data-act="batch-download" data-val="'+esc(m.id)+'">Download All as ZIP</button>':"")+'</div><div class="batch-media">'+files.map(chatAttachment).join("")+'</div></div>';
 }
 function batchDeliveryHTML(m){
  if(m.delivery==="uploading"||m.delivery==="queued")return '<div class="upload-state"><span>'+ (m.delivery==="queued"?"Waiting to upload":"Uploading "+Math.round(m.progress||0)+"%")+'</span><progress max="100" value="'+Math.round(m.progress||0)+'"></progress><button type="button" class="button small" data-act="batch-cancel" data-val="'+esc(m.id)+'">Cancel</button></div>';
@@ -536,7 +545,7 @@ function batchFileHTML(f){return '<span class="batch-file">'+icon(fileMime(f).st
 function showBatchDraft(form,files,mode){
  if(!supportsV09()||!form||form.id!=="chat-form")return;
  const arr=[...files];if(!arr.length){clearBatchDraft(form);return}
- if(arr.length>8||arr.reduce((sum,x)=>sum+x.size,0)>batchLimit)throw Error("Choose up to 8 files totaling 24 MB.");
+ if(arr.length>100)throw Error("Choose up to 100 files at once.");
  if(!mode)mode=arr.every(x=>fileMime(x)&&fileMime(x)!=="application/octet-stream")?"media":"document";
  for(const f of arr)validateMedia(f,mode==="document");
  const prev=batchFiles.get(form);for(const u of prev?.urls||[])if(u)URL.revokeObjectURL(u);const urls=arr.map(file=>mode==="media"&&fileMime(file).startsWith("image/")?URL.createObjectURL(file):"");batchFiles.set(form,{files:arr,mode,urls});
@@ -558,28 +567,37 @@ function scheduleBatch(item){item.status="queued";item.aborted=false;if(page==="
 async function runBatch(item){
  if(item.aborted||!outbox.has(item.row.id)||cloud!==item.session)return;
  const session=item.session;item.running=true;item.status="uploading";item.progress=0;if(page==="Chat")refreshChat();
- const total=item.files.reduce((n,f)=>n+f.size,0);let completed=0;
- try{
-  while(item.uploaded.length<item.files.length){
-   const f=item.files[item.uploaded.length],mime=validateMedia(f,item.mode==="document"),id=uid();item.currentID=id;
-   if(item.aborted||cloud!==session)throw Error("Upload cancelled");
-   const preview=mime==="application/octet-stream"||mime.startsWith("audio/")?"":await makeMediaThumb(f,mime);
-   const start=await capturedMedia(session,{op:"begin",id,name:f.name,mime,size:f.size,preview});
-   const step=start.chunkSize;if(!Number.isInteger(step)||step<1||step>512*1024)throw Error("Invalid upload configuration");
-   for(let i=0,off=0;off<f.size;i++,off+=step){
+ const total=item.files.reduce((n,f)=>n+f.size,0),progress=item.files.map((f,i)=>item.uploaded[i]?f.size:0);
+ let next=0;const currentIDs=new Set();let failed=null;
+ const worker=async()=>{
+  while(!failed&&next<item.files.length){
+   const index=next++,f=item.files[index];if(item.uploaded[index])continue;
+   const mime=validateMedia(f,item.mode==="document"),id=uid();currentIDs.add(id);
+   try{
     if(item.aborted||cloud!==session)throw Error("Upload cancelled");
-    const part=f.slice(off,off+step);const data=bytes64(new Uint8Array(await part.arrayBuffer()));
-    await capturedMedia(session,{op:"chunk",id,index:i,data});item.progress=Math.min(99,(completed+off+part.size)/total*100);renderBatchProgress(item);
-   }
-   if(item.aborted)throw Error("Upload cancelled");
-   const result=await capturedMedia(session,{op:"finish",id});item.uploaded.push(result.attachment);item.currentID=null;completed+=f.size;
-   if(result.attachment)try{cacheMedia(id,new Blob([f],{type:mime}))}catch{}
+    const preview=mime==="application/octet-stream"||mime.startsWith("audio/")?"":await makeMediaThumb(f,mime);
+    const start=await capturedMedia(session,{op:"begin",id,name:f.name,mime,size:f.size,preview});
+    const step=start.chunkSize;if(!Number.isInteger(step)||step<1||step>512*1024)throw Error("Invalid upload configuration");
+    for(let i=0,off=0;off<f.size;){
+     if(failed||item.aborted||cloud!==session)throw Error("Upload cancelled");
+     const parts=[];
+     for(let j=0;j<3&&off<f.size;j++,i++,off+=step){const part=f.slice(off,off+step);parts.push({index:i,data:bytes64(new Uint8Array(await part.arrayBuffer()))})}
+     await capturedMedia(session,{op:"chunkBatch",id,parts});progress[index]=Math.min(off,f.size);item.progress=Math.min(99,progress.reduce((n,x)=>n+x,0)/total*100);renderBatchProgress(item);
+    }
+    if(failed||item.aborted)throw Error("Upload cancelled");
+    const result=await capturedMedia(session,{op:"finish",id});item.uploaded[index]=result.attachment;currentIDs.delete(id);
+    if(result.attachment)try{cacheMedia(id,new Blob([f],{type:mime}))}catch{}
+   }catch(e){failed=failed||e;throw e}
   }
+ };
+ try{
+  const results=await Promise.allSettled(Array.from({length:Math.min(2,item.files.length)},worker));
+  if(failed||results.some(x=>x.status==="rejected"))throw failed||results.find(x=>x.status==="rejected").reason;
   if(item.aborted||cloud!==session)throw Error("Upload cancelled");
   item.row={...item.row,attachment_ids:item.uploaded.map(a=>a.id),attachments:item.uploaded,attachment:item.uploaded[0]};
   item.progress=100;item.running=false;item.status="sending";await transmitMessage(item);
  }catch(e){
-  if(cloud===session){for(const id of [item.currentID,...item.uploaded.map(a=>a.id)].filter(Boolean)){try{await capturedMedia(session,{op:"abort",id})}catch{}}item.currentID=null;item.uploaded=[];
+  if(cloud===session){for(const id of [...currentIDs,...item.uploaded.filter(Boolean).map(a=>a.id)]){try{await capturedMedia(session,{op:"abort",id})}catch{}}item.uploaded=[];
    if(item.aborted){outbox.delete(item.row.id);toast("Upload cancelled")}else{item.status="failed";item.error=e.message;toast("Upload failed: "+e.message)}
   }
  }finally{item.running=false;if(cloud===session&&page==="Chat")refreshChat()}
@@ -601,12 +619,34 @@ function zipStored(files){
 }
 async function downloadBatch(id){
  const m=messages.find(x=>x.id===id&&!x.deleted);if(!m)throw Error("Collection unavailable");
- const files=attachmentsOf(m);if(files.length<2)throw Error("No file collection");
- if(files.reduce((n,x)=>n+x.size,0)>batchLimit)throw Error("Collection is too large");
- toast("Preparing ZIP download…");const contents=[];for(const a of files){const blob=await loadMediaBlob(a);contents.push({name:a.name,data:new Uint8Array(await blob.arrayBuffer())})}
- const zip=zipStored(contents),name="SkoolCo_"+id.slice(0,8)+".zip";
- if(window.nativeDownload){await window.nativeDownload(name,bytes64(new Uint8Array(await zip.arrayBuffer())));toast("ZIP download requested");}
- else{const url=URL.createObjectURL(zip),a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+ return downloadZIP(attachmentsOf(m),"SkoolCo_"+id.slice(0,8)+".zip");
+}
+async function downloadConversationZIP(channel){
+ const session=cloud;let files=[],after=null;
+ do{
+  if(cloud!==session)throw Error("Session changed");
+  const result=await googleCall({action:"conversationMedia",channel,after});
+  files.push(...result.files);after=result.after;
+ }while(after);
+ return downloadZIP(files,"SkoolCo_"+channelName(channel).replace(/[^a-z0-9_-]/gi,"_")+".zip");
+}
+async function downloadZIP(files,name){
+ if(!files.length)throw Error("No files to download");
+ if(files.length>=65535||files.reduce((n,x)=>n+x.size,0)>1024*1024*1024)throw Error("ZIP exceeds 1 GB. Download smaller groups.");
+ const session=cloud,progress=document.createElement("div");progress.className="zip-progress";progress.setAttribute("role","status");document.body.append(progress);
+ const contents=new Array(files.length);let next=0,done=0;
+ try{
+  progress.textContent="Preparing ZIP · 0 / "+files.length;
+  await Promise.all(Array.from({length:Math.min(3,files.length)},async()=>{
+   while(next<files.length){const i=next++,a=files[i];if(cloud!==session)throw Error("Session changed");
+    const blob=await loadMediaBlob(a);contents[i]={name:a.name,data:new Uint8Array(await blob.arrayBuffer())};progress.textContent="Preparing ZIP · "+(++done)+" / "+files.length}
+  }));
+  if(cloud!==session)throw Error("Session changed");
+  progress.textContent="Creating ZIP…";await new Promise(r=>setTimeout(r,0));
+  const zip=zipStored(contents);
+  const url=URL.createObjectURL(zip),a=document.createElement("a");a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)
+  toast("ZIP download requested");
+ }finally{progress.remove()}
 }
 let annotationState=null;
 function annotationSVG(a){
@@ -670,6 +710,7 @@ case "batch-draft-clear":clearBatchDraft($("#chat-form"));break;
 case "batch-draft-remove":{const f=$("#chat-form"),d=batchFiles.get(f);if(d)showBatchDraft(f,d.files.filter((x,i)=>i!==Number(val)),d.mode);break}
 case "batch-cancel":cancelBatch(val);break;
 case "batch-download":await downloadBatch(val);break;
+case "conversation-zip":await downloadConversationZIP(val);break;
 case "annotation-open":await openAnnotations(val);break;
 case "annotation-tool":if(annotationState){annotationState.kind=val;annotationState.draft=null;document.querySelectorAll(".annotation-tools .chip").forEach(x=>x.classList.toggle("active",x.dataset.val===val));redrawAnnotations()}break;
 case "annotation-undo":if(annotationState){annotationState.draft=null;redrawAnnotations()}break;
@@ -768,9 +809,10 @@ case "remove-photo":await updatePhoto("");break;
 case "new-chat":modal(titlebar("New chat")+channels().filter(n=>!pendingDeletes.has(n)).map(n=>'<button class="contact" data-act="channel" data-val="'+esc(n)+'">'+channelAvatar(n)+'<span>'+esc(channelName(n))+'</span></button>').join(""),true);break;
 case "hidden-list":modal(titlebar("Hidden chats")+channels().filter(n=>hiddenChats.has(n)&&!deletedChats.has(n)).map(n=>'<button class="contact" data-act="unhide-chat" data-val="'+esc(n)+'">'+channelAvatar(n)+'<span>'+esc(channelName(n))+' · Restore</span></button>').join(""),true);break;
 case "hide-chat":case "delete-chat":case "delete-group":{
- const group=act==="delete-group";
- if(group&&(!isAdmin()||!groupFor(val)))throw Error("Only a group admin can delete the group.");
- modal(titlebar(group?"Permanently delete group?":"Permanently delete chat?")+'<p><b>'+esc(channelName(val))+'</b></p><p>'+(group?"This removes the group and its messages for everyone. Shared tasks remain assigned to their teammates.":"Existing messages are permanently removed from your view across devices. Other people keep their copies. A new message starts a fresh conversation.")+'</p><div class="actions"><button class="button" data-act="close">Cancel</button><button class="button danger" data-act="delete-conversation-confirm" data-scope="'+(group?"group":"personal")+'" data-val="'+esc(val)+'">Permanently delete</button></div>',true);break}
+ const group=!!groupFor(val);
+ if(!isAdmin())throw Error("Only admins can delete chats.");
+ if(act==="delete-group"&&!group)throw Error("Only a group admin can delete the group.");
+ modal(titlebar(group?"Permanently delete group?":"Permanently delete chat?")+'<p><b>'+esc(channelName(val))+'</b></p><p>'+(group?"This removes the group and its messages for everyone. Shared tasks remain assigned to their teammates.":"This permanently deletes this conversation’s messages for everyone. A new message starts a fresh conversation.")+'</p><div class="actions"><button class="button" data-act="close">Cancel</button><button class="button danger" data-act="delete-conversation-confirm" data-scope="'+(group?"group":"everyone")+'" data-val="'+esc(val)+'">Permanently delete</button></div>',true);break}
 case "delete-conversation-confirm":await deleteConversation(val,b.dataset.scope);break;
 case "hide-confirm":case "unhide-chat":{
  const hide=b.dataset.act==="hide-confirm";
@@ -789,7 +831,7 @@ case "notification-open":{let n=notifications.find(x=>x.id===val);if(n?.route)op
 case "test-notify":notify("Workspace notification","Notifications are ready. Click to view your activity.",{type:"notifications"});render();break;
 case "select-all":{let all=[...overlay.querySelectorAll('input[name="assignee"]')],checked=all.every(x=>x.checked);all.forEach(x=>x.checked=!checked);break}
 case "complete":{let t=tasks.find(x=>x.id===val);if(!t||!canUpdate(t))throw Error("You cannot edit this task.");if(supportsV09()&&t.status!=="Done"){taskSubmitForm(val);break}await mutate("tasks","PATCH",{status:t.status==="Done"?"To do":"Done"},val);taskDetail(val);render();if(t.status!=="Done"){overlay.querySelector(".status[data-s=Done]")?.classList.add("complete-pop");toast({title:"Task approved",body:t.title,route:{type:"task",id:val}})}else toast("Task reopened");break}
-case "review":{let t=tasks.find(x=>x.id===val);if(!t||!canUpdate(t))throw Error("You cannot edit this task.");if(supportsV09()&&t.approval?.status==="Pending"){taskSubmitForm(val,"changes");break}await mutate("tasks","PATCH",{status:"Changes"},val);taskDetail(val);render();toast("Changes requested — add revision items below.");overlay.querySelector('.checklist-add input')?.focus();break}
+case "review":{if(!isAdmin())throw Error("Only admins can request changes.");let t=tasks.find(x=>x.id===val);if(!t||!canUpdate(t))throw Error("You cannot edit this task.");if(supportsV09()&&t.approval?.status==="Pending"){taskSubmitForm(val,"changes");break}await mutate("tasks","PATCH",{status:"Changes"},val);taskDetail(val);render();toast("Changes requested — add revision items below.");overlay.querySelector('.checklist-add input')?.focus();break}
 case "delete-task":{let t=tasks.find(x=>x.id===val);if(!t||!canManage(t))throw Error("You cannot delete this task.");modal(titlebar("Delete this task?")+'<p>This removes the task and its comments.</p><div class="actions"><button class="button" data-act="task" data-val="'+val+'">Cancel</button><button class="button danger" data-act="confirm-delete" data-val="'+val+'">Delete permanently</button></div>',true);break}
 case "confirm-delete":{closeModal();await mutate("tasks","DELETE",null,val);render();toast("Task deleted");break}
 case "open-link":if(!validLink(val))throw Error("Invalid link");if(window.nativeOpen)await window.nativeOpen(val);else window.open(val,"_blank","noopener,noreferrer");break;
@@ -799,7 +841,7 @@ case "switch-person":startLocal(val);break;
 case "local-join":closeModal();memberLoginPage();break;
 }}catch(err){toast(err.message||String(err))}});
 document.addEventListener("submit",async e=>{let f=e.target;if(!["task-form","task-update","comment-form","chat-form","connect-form","reassign-form","invite-form","join-form","member-login-form","reset-password-form","workspace-code-form","query-form","query-reply-form","calendar-form","group-form","message-edit-form","message-forward-form","calendar-rule-form","task-approval-form","task-transfer-form","task-share-form"].includes(f.id))return;e.preventDefault();let btn=f.querySelector('button:not([type="button"])');if(btn){btn.disabled=true;btn.setAttribute("aria-busy","true")}try{let fd=new FormData(f),id=f.dataset.id;
-if(f.id==="task-approval-form"){const op=f.dataset.operation,link=String(fd.get("link")||"").trim(),comment=String(fd.get("comment")||"").trim();if(!validLink(link))throw Error("Enter a valid work link");const attachment_id=op==="submit"?await uploadMedia(f):undefined;await v08Call({action:"taskAction",op,id,event_id:uid(),link,comment,attachment_id});taskDetail(id);render();toast(op==="submit"?"Sent for team approval":"Approval updated");return}
+if(f.id==="task-approval-form"){const op=f.dataset.operation,link=String(fd.get("link")||"").trim(),comment=String(fd.get("comment")||"").trim();if(!validLink(link))throw Error("Enter a valid work link");const attachment_id=op==="submit"&&f.elements.media?.files.length?await uploadMedia(f):undefined;await showTaskSaving(id,()=>v08Call({action:"taskAction",op,id,event_id:uid(),link,comment,attachment_id}));render();toast(op==="submit"?"Sent for team approval":"Approval updated");return}
 if(f.id==="task-transfer-form"){const assignees=fd.getAll("assignee");if(!assignees.length)throw Error("Choose at least one employee");await v08Call({action:"taskAction",op:"transfer",id,assignees});taskDetail(id);render();toast("Task transferred");return}
 if(f.id==="task-share-form"){const t=tasks.find(t=>t.id===id);if(!t)throw Error("Task unavailable");queueMessage({id:uid(),sender:me(),recipient:String(fd.get("recipient")),body:t.title,task_id:id,created_at:now()});closeModal();toast("Task shared in chat");return}
 if(f.id==="group-form"){let g=groupFor(id),photo=f.elements.photo.files[0]?await readPhoto(f.elements.photo.files[0],true):g?.photo||"";if(photo.length>36000)throw Error("Choose a smaller group photo");let gid=id||"group:"+uid();await v08Call({action:"group",op:id?"update":"create",id:gid,name:String(fd.get("name")),description:String(fd.get("description")||""),members:fd.getAll("member"),photo});closeModal();chatWith=gid;mobileChatOpen=true;chatInfo=false;render();return}
@@ -813,16 +855,16 @@ if(f.id==="member-login-form"){if(loginBusy)return;loginBusy=true;try{await memb
 if(f.id==="reset-password-form"){await changeAccount("reset",id,String(fd.get("password")));return}
 if(f.id==="workspace-code-form"){let raw=String(fd.get("code")).trim();let info=isGoogleURL(raw)?{provider:"google",url:raw,key:""}:raw.startsWith("SKOOL-WORKSPACE-")?b64decode(raw.slice(16)):null;if(!info)throw Error("Paste a valid Google workspace /exec URL.");validateProject(info.url,info.key||"");state.cloud={...state.cloud,url:info.url,key:info.key||"",provider:isGoogleURL(info.url)?"google":"supabase"};save();closeModal();memberLoginPage();return}
 if(f.id==="reassign-form"){let t=tasks.find(x=>x.id===id),names=fd.getAll("assignee");if(!t||!canManage(t)||!names.length)throw Error("Choose at least one permitted assignee.");await mutate("tasks","PATCH",{assignees:names},id);taskDetail(id);render();toast("Task reassigned");return}
-if(f.id==="query-form"||f.id==="query-reply-form"){let body=String(fd.get("body")||"").trim(),attachment_id=await uploadMedia(f);if(!body&&!attachment_id)throw Error("Enter a question or attach media.");let qid=f.id==="query-form"?uid():id;await sendQuery({op:f.id==="query-form"?"create":"reply",id:qid,task_id:String(fd.get("task_id")||""),body,attachment_id});queryDetail(qid);render();toast("Query sent");return}
+if(f.id==="query-form"||f.id==="query-reply-form"){if(f.id==="query-form"&&!activeQueryTasks().some(t=>t.id===fd.get("task_id")))throw Error("Choose a current active task.");let body=String(fd.get("body")||"").trim(),attachment_id=await uploadMedia(f);if(!body&&!attachment_id)throw Error("Enter a question or attach media.");let qid=f.id==="query-form"?uid():id;await sendQuery({op:f.id==="query-form"?"create":"reply",id:qid,task_id:String(fd.get("task_id")||""),body,attachment_id});queryDetail(qid);render();toast("Query sent");return}
 if(f.id==="calendar-form"){const start=String(fd.get("start")),end=String(fd.get("end"));if(!start||!end||end<start)throw Error("Choose a valid date range.");await calendarSend({op:"create",id:uid(),kind:f.dataset.kind,time:fd.get("time"),assigned:fd.get("assigned"),start,end,title:String(fd.get("title")||""),reason:String(fd.get("reason")||"")});calendarDay=start;calendarMonth=new Date(start+"T12:00:00");calendarMonth.setDate(1);closeModal();render();toast(f.dataset.kind==="leave"?"Leave request sent":"Office event added");return}
 if(f.id==="task-form"){let names=fd.getAll("assignee");if(!names.length&&!fd.get("groupId"))throw Error("Choose at least one employee.");let row={groupId:fd.get("groupId")||"",title:String(fd.get("title")).trim(),description:String(fd.get("description")).trim(),kind:tasks.find(t=>t.id===id)?.kind||"Task",brand:String(fd.get("brand")||"").trim(),priority:tasks.find(t=>t.id===id)?.priority||"This week",assignees:names,due:fd.get("due")||null,status:String(fd.get("status")),link:fd.getAll("links").map(x=>String(x).trim()).filter(Boolean)[0]||"",references:fd.getAll("references").map(x=>String(x).trim()).filter(Boolean),links:fd.getAll("links").map(x=>String(x).trim()).filter(Boolean)};if(!supportsV10()){delete row.references;delete row.links;}if(!row.title)throw Error("Enter a task title.");if(!validLink(row.link)||[...(row.links||[]),...(row.references||[])].some(x=>!validLink(x)))throw Error("Enter a valid work link.");const bulk=String(fd.get("bulk_titles")||"").split(/\n/).map(x=>x.trim()).filter(Boolean).map(line=>{const [title,brand,due,people,...extra]=line.split("|").map(x=>x.trim());const assignees=people?people.split(",").map(x=>x.trim()):row.assignees;if(extra.length||!title||title.length>140||(brand||"").length>80||(due&&!/^\d{4}-\d{2}-\d{2}$/.test(due))||assignees.some(n=>!employees.some(p=>p.name===n)))throw Error("Invalid bulk task: "+title);return {...row,title,brand:brand||row.brand,due:due||row.due,assignees}});if(bulk.length>20)throw Error("Maximum 20 additional tasks");if(id){let t=tasks.find(x=>x.id===id);if(!canManage(t))throw Error("Task is unavailable.");await saveTaskFormFast(f,()=>mutate("tasks","PATCH",row,id))}else {id=uid();const attachment_id=await uploadMedia(f);if(!bulk.length)await saveTaskFormFast(f,()=>mutate("tasks","POST",{...row,attachment_id,id,created_by:me(),created_at:now()}));else{await mutate("tasks","POST",{...row,attachment_id,id,created_by:me(),created_at:now()});for(const item of bulk){await mutate("tasks","POST",{...item,id:uid(),created_by:me(),created_at:now()})}if(f.isConnected)closeModal()}}render();toast("Task saved");return}
-if(f.id==="task-update"){let status=String(fd.get("status")),link=String(fd.get("link")).trim();if(!validLink(link))throw Error("Enter a valid link");if(status==="Done"&&(tasks.find(t=>t.id===id)?.checklist||[]).some(x=>!x.done))throw Error("Finish every checklist item before approval.");await mutate("tasks","PATCH",{status,link},id);if(f.isConnected)taskDetail(id);render();toast("Task updated");return}
+if(f.id==="task-update"){let status=String(fd.get("status")),link=String(fd.get("link")).trim();if(!validLink(link))throw Error("Enter a valid link");if(status==="Done"&&(tasks.find(t=>t.id===id)?.checklist||[]).some(x=>!x.done))throw Error("Finish every checklist item before approval.");await showTaskSaving(id,()=>mutate("tasks","PATCH",{status,link},id));render();toast("Task updated");return}
 if(f.id==="comment-form"){let body=String(fd.get("body")).trim();let attachment_id=await uploadMedia(f);if(!body&&!attachment_id)throw Error("Write a comment or attach media.");await mutate("task_comments","POST",{id:uid(),task_id:id,author:me(),body,attachment_id,created_at:now()});taskDetail(id);toast("Comment added");return}
 if(f.id==="chat-form"&&supportsV09()){
  const body=String(fd.get("body")||"").trim(),d=batchFiles.get(f),files=d?.files||[...(f.elements.media?.files||[])],mode=d?.mode||(f.elements.media?.dataset.document==="yes"?"document":"media"),recipient=chatWith;
  if(!body&&!files.length)return;
  const row={id:uid(),sender:me(),recipient,body,reply_id:replyTo||undefined,created_at:now()};
- if(files.length){if(files.length>8||files.reduce((n,f)=>n+f.size,0)>batchLimit)throw Error("Choose up to 8 files totaling 24 MB.");files.forEach(x=>validateMedia(x,mode==="document"));queueBatch(row,files,mode)}else queueMessage(row);
+ if(files.length){if(files.length>100)throw Error("Choose up to 100 files at once.");files.forEach(x=>validateMedia(x,mode==="document"));let part=[],size=0,first=true;for(const file of files){if(part.length&&(part.length===8||size+file.size>batchLimit)){queueBatch(first?row:{...row,id:uid(),body:"",reply_id:undefined},part,mode);first=false;part=[];size=0}part.push(file);size+=file.size}if(part.length)queueBatch(first?row:{...row,id:uid(),body:"",reply_id:undefined},part,mode)}else queueMessage(row);
  replyTo="";clearBatchDraft(f);f.reset();stopTyping();refreshChat();$("#chat-form input[name=body]")?.focus();return;
 }
 if(f.id==="chat-form"){let body=String(fd.get("body")).trim(),recipient=chatWith,session=cloud,files=[...(f.elements.media?.files||[])],reply=replyTo;if(!body&&!files.length)return;
@@ -855,7 +897,11 @@ async function uploadMedia(form,file=null,doc=false){
  const id=uid(),progress=form.querySelector(".media-progress"),session=cloud;mediaLoading=true;cancelUpload=false;const cancel=form.querySelector(".transfer-cancel");if(cancel)cancel.hidden=false;
  const show=t=>{if(progress)progress.textContent=t};
  try{show("Preparing upload…");const preview=supportsV07()&&mime!=="application/octet-stream"&&!mime.startsWith("audio/")?await makeMediaThumb(f,mime):"";const start=await mediaCall({op:"begin",id,name:f.name,mime,size:f.size,preview});const step=start.chunkSize;if(!Number.isInteger(step)||step<1||step>512*1024)throw Error("Invalid upload configuration.");
-  for(let i=0,offset=0;offset<f.size;i++,offset+=step){if(cloud!==session||cancelUpload)throw Error(cancelUpload?"Upload cancelled":"Session changed.");const data=bytes64(new Uint8Array(await f.slice(offset,offset+step).arrayBuffer()));await mediaCall({op:"chunk",id,index:i,data});show("Uploading "+Math.min(100,Math.round((offset+step)/f.size*100))+"%")}
+  for(let i=0,offset=0;offset<f.size;){
+   if(cloud!==session||cancelUpload)throw Error(cancelUpload?"Upload cancelled":"Session changed.");
+   const parts=[];for(let j=0;j<3&&offset<f.size;j++,i++,offset+=step)parts.push({index:i,data:bytes64(new Uint8Array(await f.slice(offset,offset+step).arrayBuffer()))});
+   await mediaCall({op:"chunkBatch",id,parts});show("Uploading "+Math.min(100,Math.round(offset/f.size*100))+"%");
+  }
   const done=await mediaCall({op:"finish",id});formMedia.set(form,{file:f,id,attachment:done.attachment});if(done.attachment){try{cacheMedia(id,new Blob([f],{type:mime}))}catch{}}show("Uploaded");return id;
  }catch(e){if(cloud===session)try{await mediaCall({op:"abort",id})}catch{}show("Upload failed");throw e}finally{mediaLoading=false;if(cancel)cancel.hidden=true}
 }
@@ -888,7 +934,17 @@ function observeChatMedia(){
 async function playInline(tile){if(!tile)return;let a=findAttachment(tile.dataset.mediaId),label=tile.querySelector(".inline-media-status");if(!a)return;if(tile.querySelector("video"))return;label.textContent="Loading video…";try{await loadMediaBlob(a);if(!tile.isConnected)return;let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";v.src=mediaCache.get(a.id).url;if(safeThumb(a))v.poster=safeThumb(a);v.onerror=()=>label.textContent="This device cannot play this video format.";tile.querySelector(".media-tile")?.replaceWith(v);label.textContent="";v.play()?.catch(()=>{});if(supportsV10()){const b=document.createElement("button");b.className="button small";b.textContent="Video feedback";b.onclick=()=>videoFeedback(a.id,v.currentTime);tile.append(b)}}catch(e){if(tile.isConnected)label.textContent="Could not load. Tap to retry."}}
 async function viewMedia(id){let a=findAttachment(id);if(a?.mime==="application/octet-stream")return downloadMedia(id);if(!a||!MEDIA_TYPES.includes(a.mime))throw Error("Attachment not found.");modal(titlebar(a.name)+'<div class="callout" id="media-loading">Loading attachment…</div>',true);let marker=$("#media-loading");try{let blob=await loadMediaBlob(a);if(!marker?.isConnected)return;mediaPreviewURL=URL.createObjectURL(blob);marker.replaceChildren();marker.className="media-viewer";const el=document.createElement(a.mime.startsWith("image/")?"img":"video");el.src=mediaPreviewURL;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;el.preload="metadata"}else el.alt=a.name;el.onerror=()=>{if(marker.isConnected)marker.textContent="This device cannot display this media format."};marker.append(el);if(supportsV08()){const dl=document.createElement("button");dl.className="button";dl.dataset.act="media-download";dl.dataset.val=a.id;dl.textContent="Download original";marker.append(dl);if(supportsV09()&&a.mime.startsWith("image/")){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="annotation-open";ab.dataset.val=a.id;ab.textContent="Annotate image";marker.append(ab)}}}catch(e){if(marker?.isConnected)marker.textContent=e.message}}
 function queriesHome(){if(!supportsV06())return '<div class="section-head"><h2>Queries</h2></div><div class="blank">Update the Google backend to enable task queries and attachments.</div>';let pending=queries.filter(q=>q.status==="Pending").length,list=queries.filter(q=>queryFilter==="All"||q.status===queryFilter);return '<div class="section-head between"><div><h2>Queries</h2><p class="sub">'+pending+' pending · Questions about assigned work</p></div><button class="button primary small" data-act="query-new">'+icon("plus")+' New query</button></div><div class="tabs query-tabs">'+["Pending","Resolved","All"].map(x=>'<button class="chip '+(x===queryFilter?"active":"")+'" data-act="query-filter" data-val="'+x+'">'+x+'</button>').join("")+'</div><div class="query-list">'+(list.length?list.map(q=>'<button class="query-card" data-act="query-open" data-val="'+esc(q.id)+'"><div><b>'+esc(q.task_title)+'</b><small>'+esc(q.author)+(q.brand?" · "+esc(q.brand):"")+'</small><p>'+esc(q.body||q.attachment?.name||"Attachment")+'</p></div><span class="query-status">'+esc(q.status)+'</span></button>').join(""):'<div class="blank">No '+(queryFilter==="All"?"":queryFilter.toLowerCase()+" ")+'queries</div>')+'</div>'}
-function queryForm(){if(!supportsV06())throw Error("Update the workspace backend first.");let mine=tasks.filter(t=>t.status!=="Done");if(!mine.length)throw Error("You have no active tasks to ask about yet.");modal(titlebar("Ask a task query")+'<form id="query-form"><div class="field"><label>Task</label><select name="task_id" required>'+mine.map(t=>'<option value="'+esc(t.id)+'">'+esc((t.brand?t.brand+" · ":"")+t.title)+'</option>').join("")+'</select></div><div class="field"><label>Your question</label><textarea name="body" maxlength="2000" placeholder="What do you need help with?"></textarea></div>'+mediaPicker()+'<p class="sub">Workspace admins will be notified.</p><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">Send query</button></div></form>',true)}
+function activeQueryTasks(){return tasks.filter(t=>t.status!=="Done"&&canUpdate(t))}
+function queryTaskOptions(list){return list.map(t=>'<option value="'+esc(t.id)+'">'+esc((t.brand?t.brand+" · ":"")+t.title)+'</option>').join("")}
+function refreshQueryTasks(){
+ const el=document.querySelector("#query-form select[name=task_id]");if(!el)return;
+ const list=activeQueryTasks(),html=queryTaskOptions(list),selected=el.value;
+ if(el.innerHTML===html)return;
+ if(campusPicker?.el===el)closeCampusPicker(false);
+ el.innerHTML=html;el.value=list.some(t=>t.id===selected)?selected:"";
+ el.dispatchEvent(new Event("change"));const button=el.form.querySelector('button[type=submit],button:not([type])');if(button)button.disabled=!list.length;
+}
+function queryForm(){if(!supportsV06())throw Error("Update the workspace backend first.");let mine=activeQueryTasks();if(!mine.length)throw Error("You have no active tasks to ask about yet.");modal(titlebar("Ask a task query")+'<form id="query-form"><div class="field"><label>Task</label><select name="task_id" required>'+mine.map(t=>'<option value="'+esc(t.id)+'">'+esc((t.brand?t.brand+" · ":"")+t.title)+'</option>').join("")+'</select></div><div class="field"><label>Your question</label><textarea name="body" maxlength="2000" placeholder="What do you need help with?"></textarea></div>'+mediaPicker()+'<p class="sub">Workspace admins will be notified.</p><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">Send query</button></div></form>',true)}
 function queryDetail(id){let q=queries.find(x=>x.id===id);if(!q)throw Error("Query is unavailable.");modal(titlebar(q.task_title)+'<div class="row wrap"><span class="query-status">'+esc(q.status)+'</span><small class="sub">'+esc(q.author)+(q.brand?" · "+esc(q.brand):"")+'</small></div><div class="comment"><small>'+esc(q.author)+'</small>'+esc(q.body)+attachmentHTML(q.attachment)+'</div>'+q.events.map(e=>'<div class="comment"><small>'+esc(e.author)+' · '+formatTime(e.created_at)+'</small>'+esc(e.kind==="reply"?e.body:e.kind==="resolve"?"Resolved the query":"Reopened the query")+attachmentHTML(e.attachment)+'</div>').join("")+(q.status==="Pending"?'<form id="query-reply-form" data-id="'+esc(q.id)+'"><div class="field"><textarea name="body" maxlength="1200" placeholder="Add a reply…"></textarea></div>'+mediaPicker()+'<button class="button primary small">Send reply</button></form>':"")+(isAdmin()?'<div class="actions"><button class="button" data-act="query-status" data-val="'+esc(q.id)+'" data-operation="'+(q.status==="Resolved"?"reopen":"resolve")+'">'+(q.status==="Resolved"?"Reopen query":"Resolve query")+'</button></div>':""),true)}
 async function sendQuery(packet){if(!supportsV06())throw Error("Update the workspace backend first.");await googleCall({action:"query",...packet});while(syncing)await new Promise(r=>setTimeout(r,60));await pull();}
 const dateKey=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
@@ -956,21 +1012,21 @@ function stopTyping(){clearTimeout(typingTimer);if(supportsV08()&&typingLast){ty
 function typingActivity(){if(!supportsV08()||chatWith===me())return;const n=Date.now();if(n-typingLast>=5500){typingLast=n;googleCall({action:"typing",channel:chatWith,active:true}).catch(()=>{})}clearTimeout(typingTimer);typingTimer=setTimeout(stopTyping,4500)}
 function conversationOptions(n){
  const btn=(act,label)=>'<button type="button" class="button" data-act="'+act+'" data-val="'+esc(n)+'">'+label+'</button>';
- modal(titlebar(channelName(n))+'<div class="message-action-list">'+cp("conversation-pin",isConversationPinned(n)?"Unpin conversation":"Pin conversation",n)+(hiddenChats.has(n)?btn("unhide-chat","Restore hidden chat"):"")+btn("delete-chat","Permanently delete for me")+(groupFor(n)?btn("exit-group","Exit group")+(isAdmin()?btn("delete-group","Permanently delete group"):""):"")+'</div>',true)
+ modal(titlebar(channelName(n))+'<div class="message-action-list">'+cp("conversation-pin",isConversationPinned(n)?"Unpin conversation":"Pin conversation",n)+(hiddenChats.has(n)?btn("unhide-chat","Restore hidden chat"):"")+(isAdmin()?btn("delete-chat","Delete Chat"):"")+(groupFor(n)?btn("exit-group","Exit group"):"")+'</div>',true)
 }
 async function deleteConversation(channel,scope){
+ if(!isAdmin())throw Error("Only admins can delete chats.");
  if(!cloud||cloud.provider!=="google"||!supportsV10())throw Error("Connect to the updated Campus server first.");
  if([...outbox.values()].some(x=>messageChannel(x.row)===channel))throw Error("Finish sending or discard pending messages before deleting this chat.");
  if(pendingDeletes.has(channel))return;
- const session=cloud;pendingDeletes.add(channel);activeWrites++;stopTyping();replyTo="";chatInfo=false;closeModal();
+ const session=cloud;pendingDeletes.add(channel);fastEpoch++;activeWrites++;stopTyping();replyTo="";chatInfo=false;closeModal();
  if(chatWith===channel){chatWith=channels().find(n=>n!==channel&&!hiddenChats.has(n)&&!deletedChats.has(n)&&!pendingDeletes.has(n))||"Team";mobileChatOpen=false}
  render();toast("Deleting conversation…");
  try{
-  while(syncing||historyLoading){if(cloud!==session)return;await new Promise(r=>setTimeout(r,30))}
   if(cloud!==session)return;
   const result=await googleCall({action:"deleteConversation",channel,scope});
   if(cloud!==session)return;
-  const removed=messages.filter(m=>messageChannel(m)===channel&&(scope==="group"||m.created_at<=result.cutoff));
+  const removed=messages.filter(m=>messageChannel(m)===channel&&(scope==="group"||scope==="everyone"));
   const ids=new Set(removed.map(m=>m.id));messages=messages.filter(m=>!ids.has(m.id));
   for(const id of ids){stars.delete(id);historyIDs.delete(id)}
   // Revoke removed attachments only if they are not still referenced elsewhere.
@@ -994,7 +1050,7 @@ async function jumpMessage(id){let m=messages.find(x=>x.id===id);if(!m){if(activ
 function infoHTML(){
  if(!supportsV08())return "";const g=groupFor(chatWith),items=thread(chatWith).filter(m=>!m.deleted&&(!infoSearch||[m.body,attachmentNames(m),m.sender].join(" ").toLowerCase().includes(infoSearch.toLowerCase()))),tabs=["Overview","Media","Links","Starred"];let body="";
  if(infoTab==="Overview"){const names=g?g.members:chatWith==="Team"?employees.map(x=>x.name):[chatWith];body='<div class="info-profile">'+profileLogo(g)+'<h2>'+esc(channelName(chatWith))+'</h2>'+(g?.description?'<p>'+esc(g.description)+'</p>':"")+(g&&isAdmin()&&(!g.admin||g.admin===me())?'<button class="button small" data-act="group-edit" data-val="'+esc(g.id)+'">Manage group</button>':"")+'</div><div class="info-members">'+names.map(n=>'<div class="row">'+avatar(n,"mini")+'<span>'+esc(n)+'</span>'+(g?.admin===n?'<span class="mini-role">Group admin</span>':"")+'</div>').join("")+'</div>'}
- else if(infoTab==="Media"){const ms=items.flatMap(attachmentsOf);body=ms.length?'<div class="info-media-grid">'+ms.map(chatAttachment).join("")+'</div>':'<div class="blank">No shared media</div>'}
+ else if(infoTab==="Media"){const ms=items.flatMap(attachmentsOf);body='<button class="button primary" data-act="conversation-zip" data-val="'+esc(chatWith)+'">Download All as ZIP</button>'+(ms.length?'<div class="info-media-grid">'+ms.map(chatAttachment).join("")+'</div>':'<div class="blank">No recent shared media</div>')}
  else if(infoTab==="Documents"){const ms=items.flatMap(attachmentsOf).filter(a=>a.mime==="application/octet-stream");body=ms.length?ms.map(chatAttachment).join(""):'<div class="blank">No shared documents</div>'}
  else if(infoTab==="Links"){const links=items.flatMap(m=>[...(m.body||"").matchAll(/https?:\/\/[^\s<>]+/g)].map(a=>a[0]));body=links.length?links.map(l=>'<button type="button" class="shared-link" data-act="open-link" data-val="'+esc(l)+'">'+icon("link")+'<span>'+esc(l)+'</span></button>').join(""):'<div class="blank">No shared links</div>'}
  else body=resultRows(items.filter(m=>stars.has(m.id)));
@@ -1102,7 +1158,7 @@ let flyout=null,holdTimer;
 function closeFlyout(){flyout?.remove();flyout=null}
 function showChatFlyout(anchor,channel){
  closeFlyout();let box=document.createElement("div");box.className="v10-flyout";
- const options=[["profile","Profile"],["media","Media"],["links","Links"],["starred","Starred"],["pin",isConversationPinned(channel)?"Unpin conversation":"Pin conversation"],["delete-chat","Permanently delete for me"],...(groupFor(channel)?[["exit-group","Exit group"],...(isAdmin()?[["delete-group","Permanently delete group"]]:[])]:[])];
+ const options=[["profile","Profile"],["media","Media"],["links","Links"],["starred","Starred"],["pin",isConversationPinned(channel)?"Unpin conversation":"Pin conversation"],...(isAdmin()?[["delete-chat","Delete Chat"]]:[]),...(groupFor(channel)?[["exit-group","Exit group"]]:[])];
  box.innerHTML=options.map(([op,label])=>'<button class="button" type="button" data-option="'+op+'">'+esc(label)+'</button>').join("");
  document.body.append(box);let r=anchor.getBoundingClientRect();box.style.left=Math.max(8,Math.min(r.right+8,innerWidth-box.offsetWidth-8))+"px";box.style.top=Math.max(8,Math.min(r.top,innerHeight-box.offsetHeight-8))+"px";flyout=box;
  for(const btn of box.children)btn.onclick=async()=>{const op=btn.dataset.option;closeFlyout();
@@ -1172,7 +1228,7 @@ function assigned(t,n){return t.assignees.includes(n)||n===me()&&!!t.sharedGroup
 function completed(t){return Date.parse(t.completedAt||t.approval?.decided_at||t.created_at)}
 function recentTask(t){return t.status!=="Done"||Date.now()-completed(t)<259200000}
 function groupChoice(t){
- const opts=(t?.groupId&&!groups.some(g=>g.id===t.groupId&&g.members.includes(me()))?'<option value="'+esc(t.groupId)+'" selected>Current group assignment</option>':"")+groups.filter(g=>g.members.includes(me())).map(g=>'<option value="'+esc(g.id)+'" '+(g.id===t?.groupId?'selected':'')+'>'+esc(g.name)+'</option>').join("")
+ const opts=(t?.groupId&&!groups.some(g=>g.id===t.groupId&&g.members.includes(me()))?'<option value="'+esc(t.groupId)+'" selected>Current group assignment</option>':"")+groups.filter(g=>g.members.includes(me())&&(isAdmin()||!g.members.some(n=>member(n).role==="Admin"))).map(g=>'<option value="'+esc(g.id)+'" '+(g.id===t?.groupId?'selected':'')+'>'+esc(g.name)+'</option>').join("")
  return opts?'<label>Group (optional)<select name="groupId"><option value="">Individual assignments only</option>'+opts+'</select></label>':""
 }
 function monthOf(t){const n=typeof t==="number"?t:Date.parse(t);return Number.isFinite(n)?new Date(n+19800000).toISOString().slice(0,7):""}
@@ -1399,8 +1455,8 @@ document.addEventListener("submit",async e=>{
  try{
   if(current?.provider==="google"){
    const before=tasks.find(t=>t.id===id);if(!before)throw Error("Task unavailable");
-   await fastTransaction("task:"+id,()=>putLocalTask(id,{...before,due}),()=>googleCall({action:"taskAction",op:"deadline",id,due,previous}),
-    result=>{if(result.task)putLocalTask(id,result.task)},()=>putLocalTask(id,before));
+   await showTaskSaving(id,()=>fastTransaction("task:"+id,()=>putLocalTask(id,{...before,due}),()=>googleCall({action:"taskAction",op:"deadline",id,due,previous}),
+    result=>{if(result.task)putLocalTask(id,result.task)},()=>putLocalTask(id,before)));
    if(cloud!==current)return;
    f.removeAttribute("data-dirty");if(f.isConnected)taskDetail(id);render();toast("Deadline updated");scheduleSendSync()
   }else{await mutate("tasks","PATCH",{due},id);taskDetail(id);render()}
@@ -1453,8 +1509,8 @@ function checklistHTML(t){
 }
 function refreshChecklist(){
  const panel=$(".revision-checklist");if(!panel)return;
- const task=tasks.find(t=>t.id===panel.dataset.task);if(!task)return;
- const signature=JSON.stringify([task.checklistVersion||0,task.status,canUpdate(task)]);
+ const task=tasks.find(t=>t.id===panel.dataset.task);if(!task){closeModal();return;}
+ const signature=JSON.stringify([task.checklistVersion||0,task.status,canUpdate(task),task.checklist]);
  if(panel.dataset.signature===signature)return;
  const field=panel.querySelector('.checklist-add [name=revision]'),draft=field?.value||"",focused=field===document.activeElement,edit=panel.querySelector(".checklist-edit"),editText=edit?.elements.revision.value||"";
  panel.innerHTML=checklistHTML(task);panel.dataset.signature=signature;
@@ -1476,17 +1532,49 @@ function optimisticChecklist(t,payload){
  return items
 }
 let checklistBusy=false;
+const checklistQueues=new Map();
+function queueChecklist(t,payload){
+ const id=t.id,key="task:"+id,session=cloud;
+ let q=checklistQueues.get(id);
+ if(q&&q.session!==session){checklistQueues.delete(id);q=null}
+ if(!q){
+  if(fastLocks.has(key))throw Error("Task is still saving. Try again shortly.");
+  q={session,base:t,commands:[],lock:{}};checklistQueues.set(id,q);fastLocks.set(key,q.lock);activeWrites++;
+ }
+ const first=!q.commands.length;
+ q.commands.push(payload);fastEpoch++;
+ putLocalTask(id,{...t,checklist:optimisticChecklist(t,payload),checklistVersion:(t.checklistVersion||0)+1});
+ refreshChecklist();refreshQueryTasks();
+ if(first)void flushChecklist(id,q);
+ return true;
+}
+async function flushChecklist(id,q){
+ try{
+  while(q.commands.length&&cloud===q.session){
+   const payload=q.commands[0];
+   const result=await googleCall({action:"taskAction",op:"checklist",id,version:q.base.checklistVersion||0,...payload});
+   if(cloud!==q.session)return;
+   q.base=result.task||{...q.base,checklist:optimisticChecklist(q.base,payload),checklistVersion:(q.base.checklistVersion||0)+1};
+   q.commands.shift();
+   let visible=q.base;
+   for(const pending of q.commands)visible={...visible,checklist:optimisticChecklist(visible,pending),checklistVersion:(visible.checklistVersion||0)+1};
+   putLocalTask(id,visible);refreshChecklist();
+  }
+ }catch(e){if(cloud===q.session){putLocalTask(id,q.base);refreshChecklist();toast("Checklist could not be saved: "+e.message)}}
+ finally{
+  if(checklistQueues.get(id)===q)checklistQueues.delete(id);
+  if(fastLocks.get("task:"+id)===q.lock)fastLocks.delete("task:"+id);
+  activeWrites=Math.max(0,activeWrites-1);
+  if(cloud===q.session){redrawFast();scheduleSendSync()}
+ }
+}
 async function sendChecklist(panel,payload){
  if(checklistBusy)return false;
  const id=panel.dataset.task,t=tasks.find(x=>x.id===id);if(!t||!canUpdate(t))return false;
+ if(cloud?.provider==="google"){try{return queueChecklist(t,payload)}catch(e){toast(e.message);return false}}
  checklistBusy=true;panel.setAttribute("aria-busy","true");
  try{
-  if(cloud?.provider==="google"){
-   const items=optimisticChecklist(t,payload);
-   await fastTransaction("task:"+id,()=>putLocalTask(id,{...t,checklist:items,checklistVersion:(t.checklistVersion||0)+1}),
-    ()=>googleCall({action:"taskAction",op:"checklist",id,version:t.checklistVersion||0,...payload}),
-    result=>{if(result.task)putLocalTask(id,result.task)},()=>putLocalTask(id,t));
-  }else if(!cloud){
+  if(!cloud){
    const items=(t.checklist||[]).map(x=>({...x})),i=items.findIndex(x=>x.id===payload.item);
    if(payload.command==="add")items.push({id:payload.item,text:payload.text,done:false});
    else if(i>=0){
@@ -1507,7 +1595,7 @@ document.addEventListener("submit",async e=>{
  const text=form.elements.revision.value.trim();if(!text)return;
  const panel=form.closest(".revision-checklist"),editing=form.matches(".checklist-edit");
  if(await sendChecklist(panel,{command:editing?"edit":"add",item:editing?form.dataset.item:uid(),text})){
-  const next=panel.querySelector(".checklist-add");if(next&&!editing){next.elements.revision.value="";delete next.dataset.dirty;next.elements.revision.focus()}
+  const next=$(".revision-checklist")?.querySelector(".checklist-add");if(next&&!editing){next.elements.revision.value="";delete next.dataset.dirty;next.elements.revision.focus()}
  }
 });
 document.addEventListener("click",async e=>{
@@ -1538,32 +1626,11 @@ setInterval(()=>{
  document.querySelectorAll("[data-clock-start]").forEach(el=>{if(el.dataset.clockStart&&!el.dataset.clockEnd)el.textContent=shiftDuration({start:el.dataset.clockStart})});
  document.querySelectorAll("[data-month-open]").forEach(el=>{if(el.dataset.monthOpen)el.textContent=durationText(Number(el.dataset.monthMs)+Date.now()-Date.parse(el.dataset.monthOpen),false)});
 },1000);
-let themeAnimating=false;
-async function animateCampusTheme(mode,button){
- if(themeAnimating||mode===themeMode())return;
- if(!document.startViewTransition||!state.prefs.motion||state.prefs.performance||matchMedia("(prefers-reduced-motion: reduce)").matches){setTheme(mode);return}
- themeAnimating=true;
- const rect=button.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2,r=Math.max(8,Math.min(rect.width,rect.height)/2),end=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))+4,root=document.documentElement;
- root.style.setProperty("--theme-origin",x+"px "+y+"px");root.style.setProperty("--theme-start",r+"px");root.style.setProperty("--theme-end",end+"px");
- root.classList.add("campus-theme-reveal");
- let sparks;
- try{
-  const vt=document.startViewTransition(()=>{
-   setTheme(mode);
-   if(state.prefs.particles){
-    sparks=document.createElement("div");sparks.className="theme-sparks";sparks.setAttribute("aria-hidden","true");
-    for(let i=0;i<22;i++){
-     const dot=document.createElement("i"),angle=i*2.39996,d=(.15+.8*Math.sqrt((i+1)/22))*end;
-     dot.style.left=Math.min(innerWidth-4,Math.max(4,x+Math.cos(angle)*d))+"px";
-     dot.style.top=Math.min(innerHeight-4,Math.max(4,y+Math.sin(angle)*d))+"px";
-     dot.style.setProperty("--dot",i%3===0?"2px":"1px");sparks.append(dot)
-    }
-    document.body.append(sparks);
-   }
-  });
-  await vt.finished;
- }catch(err){if(themeMode()!==mode)setTheme(mode)}
- finally{sparks?.remove();root.classList.remove("campus-theme-reveal");themeAnimating=false}
+function animateCampusTheme(mode){
+ if(mode===themeMode())return;
+ const root=document.documentElement;root.classList.add("theme-instant");setTheme(mode);
+ // Flush new theme while CSS transitions are disabled.
+ void root.offsetWidth;requestAnimationFrame(()=>root.classList.remove("theme-instant"));
 }
 
 // Native form elements remain the submission source of truth. The accessible
