@@ -126,3 +126,21 @@ test("dashboard tiles include task identity, date, status and progress whilst pr
  for(const part of ["dashboard-task-grid","dashboard-task-tile",'data-act="task"','data-val="123"',"Finished reel","Member","2026-12-23","progress"])assert.ok(html.includes(part));
  assert.match(c.taskTiles([]),/No tasks here yet/);
 });
+
+test("sending one click starts transport and appends message before server acknowledgement; coalesces redraw",async()=>{
+ const d=deferred(),frames=[],nodes=[],sent=[],toasts=[];let paints=0,syncs=0;
+ const pane={querySelectorAll:()=>nodes,querySelector:()=>null,append:el=>nodes.push(el),scrollTop:0,scrollHeight:200};
+ const c=vm.createContext({
+  cloud:{provider:"google"},page:"Chat",started:true,chatWith:"Team",renderedChannel:"Team",hiddenChats:new Set(),pendingDeletes:new Set(),outbox:new Map(),messages:[],
+  $:()=>pane,document:{createElement:()=>{const template={content:{}};Object.defineProperty(template,"innerHTML",{set(v){template.content.firstElementChild={dataset:{messageId:v}}}});return template}},
+  messageChannel:r=>r.recipient,messageNode:r=>r.id,messageSignature:r=>r.delivery,requestAnimationFrame:fn=>frames.push(fn),refreshChat:()=>paints++,scheduleSendSync:()=>syncs++,googleCall:p=>{sent.push(p);return d.promise},toast:s=>toasts.push(s)
+ });
+ vm.runInContext(slice("let chatPaintFrame=","function profileHead("),c);
+ c.queueMessage({id:"one",recipient:"Team",sender:"Member",body:"Hello"});
+ assert.equal(sent.length,1);assert.equal(nodes.length,1);assert.equal(nodes[0]._signature,"sending");assert.equal(paints,0);assert.equal(frames.length,1);
+ frames.shift()();assert.equal(paints,0);frames.shift()();assert.equal(paints,1);
+ d.resolve({ok:true,message:{id:"one",recipient:"Team",sender:"Member",body:"Hello"}});
+ await new Promise(r=>setImmediate(r));assert.equal(c.outbox.get("one").status,"sent");assert.equal(syncs,1);
+ const failed=deferred();c.googleCall=()=>failed.promise;c.queueMessage({id:"two",recipient:"Team",sender:"Member",body:"Retry me"});assert.equal(nodes.length,2);
+ failed.reject(Error("Offline"));await new Promise(r=>setImmediate(r));assert.equal(c.outbox.get("two").status,"failed");assert.match(toasts.at(-1),/Retry/);
+});

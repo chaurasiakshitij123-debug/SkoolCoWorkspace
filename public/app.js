@@ -259,16 +259,31 @@ let sendSyncTimer;function scheduleSendSync(){
  const sync=()=>{if(cloud!==session)return;if(syncing||historyLoading||activeWrites){sendSyncTimer=setTimeout(sync,140);return}pull()};
  sendSyncTimer=setTimeout(sync,120)
 }
+let chatPaintFrame=0;
+function scheduleChatPaint(){
+ if(!started||page!=="Chat"||chatPaintFrame)return;
+ chatPaintFrame=requestAnimationFrame(()=>{chatPaintFrame=requestAnimationFrame(()=>{chatPaintFrame=0;if(started&&page==="Chat")refreshChat()})})
+}
+function showPendingMessage(item){
+ // Insert just the new bubble before doing the full conversation reconciliation.
+ if(!started||page!=="Chat"||renderedChannel!==chatWith||messageChannel(item.row)!==chatWith||hiddenChats.has(chatWith)||pendingDeletes.has(chatWith)){scheduleChatPaint();return}
+ const pane=$(".chat-messages");if(!pane){scheduleChatPaint();return}
+ if([...pane.querySelectorAll("[data-message-id]")].some(el=>el.dataset.messageId===item.row.id)){scheduleChatPaint();return}
+ const m={...item.row,delivery:item.status,progress:item.progress,pendingNames:item.files?.map(f=>f.name)};
+ const temp=document.createElement("template");temp.innerHTML=messageNode(m);const el=temp.content.firstElementChild;
+ if(el){el._signature=messageSignature(m);pane.querySelector(".empty")?.remove();pane._lastHTML="";pane.append(el);pane.scrollTop=pane.scrollHeight}
+ scheduleChatPaint();
+}
 async function transmitMessage(item){
- if(item.status==="sending"&&item.running)return;item.running=true;item.status="sending";if(started&&page==="Chat")refreshChat();const session=cloud;
+ if(item.running)return;item.running=true;item.status="sending";scheduleChatPaint();const session=cloud;
  try{
   if(session?.provider==="google"){const result=await googleCall({action:"mutate",table:"messages",method:"POST",row:{...item.row,attachment:undefined,attachments:undefined}});if(cloud!==session)return;if(result.message)item.row=result.message;item.status="sent";item.files=null;if(messages.some(x=>x.id===item.row.id))outbox.delete(item.row.id);}
   else{await mutate("messages","POST",item.row);outbox.delete(item.row.id);}
  }catch(e){if(cloud===session){item.status="failed";item.error=e.message;toast("Message not sent. Tap Retry.");}}
- finally{item.running=false;if(cloud===session&&started&&page==="Chat")refreshChat();}
+ finally{item.running=false;if(cloud===session)scheduleChatPaint();}
  if(cloud===session&&item.status==="sent"){scheduleSendSync()}
 }
-function queueMessage(row){const item={row,status:"sending",running:false};outbox.set(row.id,item);if(page==="Chat")refreshChat();transmitMessage(item)}
+function queueMessage(row){const item={row,status:"sending",running:false};outbox.set(row.id,item);transmitMessage(item);showPendingMessage(item)}
 function profileHead(){return avatar(me(),"big")+'<div><h1>'+esc(me())+'</h1><p class="muted">Campus by Skool Co.</p><span class="tag" style="--tag:'+member(me()).color+'">'+esc(member(me()).role)+'</span></div><div style="margin-left:auto"><button class="button" data-act="signout">'+icon("logout")+' '+(cloud?"Sign out":"Switch user")+'</button></div>'}
 function profileTabs(){return ["My info","Preferences","Notifications","Workspace"].map(t=>'<button data-act="profile-tab" data-val="'+t+'" class="'+(profileTab===t?"active":"")+'">'+t+'</button>').join("")}
 function profile(){return '<div class="panel profile-panel"><div class="profile-head">'+profileHead()+'</div><nav class="profile-tabs">'+profileTabs()+'</nav><section class="profile-body">'+profileContent()+'</section></div>'}
@@ -421,7 +436,7 @@ async function redeemInvitation(fd,mode){let name=normalizeName(fd.get("name")),
  let prior=cloud;cloud={url:info.url,key:info.key,email:"",token:j.access_token,refresh:j.refresh_token,expires:Date.now()+j.expires_in*1000,name:info.name,anonymous:true};try{await api("rpc/redeem_office_invite","POST",{p_token:info.token,p_name:info.name,p_mobile:mobile,p_photo:joinPhoto});ownMobile=mobile;state.cloud={...state.cloud,url:info.url,key:info.key};await finishCloud();toast("Welcome to the team, "+info.name)}catch(e){cloud=prior;throw e}}
 async function storeSession(){if(window.nativeSaveSession&&cloud){try{await window.nativeSaveSession(JSON.stringify(cloud))}catch{toast("Could not securely remember login.")}}}
 async function refreshSession(){if(!cloud)throw Error("Not connected");if(cloud.provider==="google"){if(Date.now()>cloud.expires){let e=Error("Session expired. Sign in again.");e.code="unauthorized";throw e}return}if(Date.now()<=cloud.expires-30000)return;if(!refreshing){let cur=cloud;refreshing=(async()=>{let r=await fetch(cur.url+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:cur.key,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:cur.refresh})});if(!r.ok)throw Error("Session expired. Ask your admin to restore access.");let j=await r.json();if(cloud!==cur)throw Error("Session changed");cur.token=j.access_token;cur.refresh=j.refresh_token;cur.expires=Date.now()+j.expires_in*1000;await storeSession()})().finally(()=>refreshing=null)}await refreshing}
-async function finishCloud(initialSync=null){clearChatPrivate();calendarEntries=[];seenIDs.clear();queries=[];apiVersion=5;googleRevision=null;chatWith="Team";await pull(true,initialSync);if(cloud.provider!=="google"){try{let personal=await api("private_profiles","GET",null,"select=mobile");ownMobile=personal[0]?.mobile||""}catch{ownMobile=""}}state.cloud={...state.cloud,url:cloud.url,key:cloud.key||"",provider:cloud.provider||"supabase"};await save();await storeSession();clearInterval(timer);timer=setInterval(()=>{let interval=document.documentElement.dataset.workspaceMode==="local"?(document.hidden?3500:1200):cloud?.provider==="google"?(document.hidden?45000:!cloudHealthy?8000:["Chat","Attendance"].includes(page)?1500:4000):5000;if(!activeWrites&&Date.now()-lastSyncAttempt>=interval)pull()},500);notifications=[];started=true;page="Home";lastRenderedPage="";closeModal();render();if(pendingNotificationRoute){let route=pendingNotificationRoute;pendingNotificationRoute=null;openRoute(route)}}
+async function finishCloud(initialSync=null){clearChatPrivate();calendarEntries=[];seenIDs.clear();queries=[];apiVersion=5;googleRevision=null;chatWith="Team";await pull(true,initialSync);if(cloud.provider!=="google"){try{let personal=await api("private_profiles","GET",null,"select=mobile");ownMobile=personal[0]?.mobile||""}catch{ownMobile=""}}state.cloud={...state.cloud,url:cloud.url,key:cloud.key||"",provider:cloud.provider||"supabase"};await save();await storeSession();clearInterval(timer);timer=setInterval(()=>{let interval=document.documentElement.dataset.workspaceMode==="local"?(document.hidden?3500:1200):cloud?.provider==="google"?(document.hidden?45000:!cloudHealthy?8000:page==="Chat"?1000:page==="Attendance"?1500:4000):5000;if(!activeWrites&&Date.now()-lastSyncAttempt>=interval)pull()},500);notifications=[];started=true;page="Home";lastRenderedPage="";closeModal();render();if(pendingNotificationRoute){let route=pendingNotificationRoute;pendingNotificationRoute=null;openRoute(route)}}
 let refreshing=null;
 async function restoreCloud(){if(!window.nativeLoadSession)return false;try{let raw=await window.nativeLoadSession();if(!raw)return false;let {initialSync,...stored}=JSON.parse(raw);validateProject(stored.url,stored.key||"");cloud=stored;if(isGoogleURL(stored.url))cloud.provider="google";state.cloud={...state.cloud,url:cloud.url,key:cloud.key||"",provider:cloud.provider||"supabase"};await save();await refreshSession();await finishCloud(initialSync);return true}catch{cloud=null;cloudHealthy=false;return false}}
 
@@ -610,9 +625,9 @@ async function capturedMedia(session,packet){
 function renderBatchProgress(item){if(page==="Chat"&&started&&Date.now()-(item.lastRender||0)>180){item.lastRender=Date.now();refreshChat()}}
 function queueBatch(row,files,mode){
  const item={row,files,mode,session:cloud,status:"queued",running:false,aborted:false,uploaded:[],progress:0};
- outbox.set(row.id,item);if(page==="Chat")refreshChat();scheduleBatch(item);
+ outbox.set(row.id,item);showPendingMessage(item);scheduleBatch(item);
 }
-function scheduleBatch(item){item.status="queued";item.aborted=false;if(page==="Chat")refreshChat();batchTail=batchTail.catch(()=>{}).then(()=>runBatch(item))}
+function scheduleBatch(item){item.status="queued";item.aborted=false;scheduleChatPaint();batchTail=batchTail.catch(()=>{}).then(()=>runBatch(item))}
 async function runBatch(item){
  if(item.aborted||!outbox.has(item.row.id)||cloud!==item.session)return;
  const session=item.session;item.running=true;item.status="uploading";item.progress=0;if(page==="Chat")refreshChat();
@@ -916,8 +931,11 @@ if(f.id==="chat-form"&&supportsV09()){
  const body=String(fd.get("body")||"").trim(),d=batchFiles.get(f),files=d?.files||[...(f.elements.media?.files||[])],mode=d?.mode||(f.elements.media?.dataset.document==="yes"?"document":"media"),recipient=chatWith;
  if(!body&&!files.length)return;
  const row={id:uid(),sender:me(),recipient,body,reply_id:replyTo||undefined,created_at:now()};
- if(files.length){if(files.length>100)throw Error("Choose up to 100 files at once.");files.forEach(x=>validateMedia(x,mode==="document"));let part=[],size=0,first=true;for(const file of files){if(part.length&&(part.length===8||size+file.size>batchLimit)){queueBatch(first?row:{...row,id:uid(),body:"",reply_id:undefined},part,mode);first=false;part=[];size=0}part.push(file);size+=file.size}if(part.length)queueBatch(first?row:{...row,id:uid(),body:"",reply_id:undefined},part,mode)}else queueMessage(row);
- replyTo="";clearBatchDraft(f);f.reset();stopTyping();refreshChat();$("#chat-form input[name=body]")?.focus();return;
+ if(files.length){if(files.length>100)throw Error("Choose up to 100 files at once.");files.forEach(x=>validateMedia(x,mode==="document"))}
+ // Clear the composer before sending; attachment references are already captured.
+ replyTo="";clearBatchDraft(f);f.reset();stopTyping(files.length>0);updateHTML($(".reply-draft"),"");$("#chat-form input[name=body]")?.focus();
+ if(files.length){let part=[],size=0,first=true;for(const file of files){if(part.length&&(part.length===8||size+file.size>batchLimit)){queueBatch(first?row:{...row,id:uid(),body:"",reply_id:undefined},part,mode);first=false;part=[];size=0}part.push(file);size+=file.size}if(part.length)queueBatch(first?row:{...row,id:uid(),body:"",reply_id:undefined},part,mode)}else queueMessage(row);
+ return;
 }
 if(f.id==="chat-form"){let body=String(fd.get("body")).trim(),recipient=chatWith,session=cloud,files=[...(f.elements.media?.files||[])],reply=replyTo;if(!body&&!files.length)return;
  const doc=f.elements.media?.dataset.document==="yes";if(files.length>8)throw Error("Choose up to 8 attachments at once.");
@@ -1068,7 +1086,7 @@ function typewriter(el){
  requestAnimationFrame(frame);
 }
 function updateTyping(){const el=$("#chat-typing");if(!el)return;const g=groupFor(chatWith);el.textContent=typingNames.length?typingNames.join(", ")+" typing…":g?g.members.length+" members":chatWith==="Team"?"Team conversation":chatWith===me()?"Private saved messages":"Private conversation"}
-function stopTyping(){clearTimeout(typingTimer);if(supportsV08()&&typingLast){typingLast=0;googleCall({action:"typing",channel:chatWith,active:false}).catch(()=>{})}}
+function stopTyping(notifyServer=true){clearTimeout(typingTimer);if(supportsV08()&&typingLast){typingLast=0;if(notifyServer!==false)googleCall({action:"typing",channel:chatWith,active:false}).catch(()=>{})}}
 function typingActivity(){if(!supportsV08()||chatWith===me())return;const n=Date.now();if(n-typingLast>=5500){typingLast=n;googleCall({action:"typing",channel:chatWith,active:true}).catch(()=>{})}clearTimeout(typingTimer);typingTimer=setTimeout(stopTyping,4500)}
 function conversationOptions(n){
  const btn=(act,label)=>'<button type="button" class="button" data-act="'+act+'" data-val="'+esc(n)+'">'+label+'</button>';
@@ -1200,7 +1218,7 @@ function queueReceipts(){
  if(!supportsV10()||receiptRunning)return;
  clearTimeout(receiptTimer);const session=cloud;
  receiptTimer=setTimeout(async()=>{
- if(session!==cloud||receiptRunning||!started)return;receiptRunning=true;
+ if(session!==cloud||receiptRunning||!started)return;if(activeWrites){queueReceipts();return}receiptRunning=true;
  try{
   const visibleIds=visibleMessages(),list=messages.filter(m=>!m.deleted&&m.sender!==me()),seen=list.filter(m=>visibleIds.has(m.id)&&page==="Chat"&&!document.hidden&&messageChannel(m)===chatWith&&(!isMobile||mobileChatOpen)&&!(m.seen_by||[]).includes(me())).map(m=>m.id).slice(0,100);
   const selected=new Set(seen),delivered=list.filter(m=>!selected.has(m.id)&&!(m.delivered_to||[]).includes(me())).map(m=>m.id).slice(0,100);

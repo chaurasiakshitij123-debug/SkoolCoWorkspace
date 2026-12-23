@@ -275,3 +275,14 @@ test("query tasks track new, approved and deleted tasks across team members",asy
  assert.equal((await sync()).tasks.length,0);
  assert.equal((await call(store,c,{action:"query",op:"create",id:randomUUID(),task_id:row.id,body:"Deleted"})).code,"forbidden")
 });
+
+test("sending clears typing in the same commit and retries do not duplicate messages",async()=>{
+ const store=new MemoryStore(),b=await login(store,"kshitij"),a=await login(store,"palak");
+ assert.ok((await call(store,b,{action:"typing",channel:"Palak",active:true})).ok);
+ let s=await call(store,a,{action:"sync",channel:"Kshitij",clientVersion:8,featureVersion:10});assert.ok(s.typing.includes("Kshitij"));
+ const row={id:randomUUID(),recipient:"Palak",body:"Fast test"};
+ const packet={action:"mutate",table:"messages",method:"POST",row};
+ assert.ok((await call(store,b,packet)).ok);
+ s=await call(store,a,{action:"sync",channel:"Kshitij",clientVersion:8,featureVersion:10});assert.ok(!s.typing.includes("Kshitij"));assert.ok(s.messages.some(m=>m.id===row.id));
+ assert.ok((await call(store,b,packet)).ok);assert.equal(store.data.records.messages.filter(m=>m.id===row.id).length,1);
+});
