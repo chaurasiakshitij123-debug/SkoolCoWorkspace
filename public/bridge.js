@@ -26,5 +26,5 @@ window.nativeCopy=async text=>navigator.clipboard.writeText(text);
 window.nativeOpen=async url=>{if(/^https?:\/\//i.test(url))window.open(url,'_blank','noopener,noreferrer')};
 window.nativeDownload=async(name,b64)=>{const a=document.createElement('a'),bytes=Uint8Array.from(atob(b64),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes]));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);return name};
 window.nativeEnableNotifications=async()=>typeof Notification!=='undefined'&&await Notification.requestPermission()==='granted';
-window.nativeNotify=async(title,body,route)=>{if(typeof Notification==='undefined'||Notification.permission!=='granted')return;const n=new Notification(title,{body,icon:'logo.png'});n.onclick=()=>{window.focus();try{window.skoolNotificationOpen?.(route)}catch{}n.close()}};
+window.nativeNotify=async(title,body,route)=>{if(typeof Notification==='undefined'||Notification.permission!=='granted')return;const n=new Notification(title,{body,icon:'logo.png'});n.onclick=()=>{window.focus();try{window.skoolOpenNotification?.(route)}catch{}n.close()}};
 configPromise.then(c=>{document.documentElement.dataset.workspaceMode=c.mode}).catch(e=>{const el=document.createElement('div');el.className='host-config-error';el.textContent=e.message;el.setAttribute('role','alert');document.body.append(el);});

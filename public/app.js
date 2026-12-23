@@ -75,7 +75,13 @@ function newID(){return uid()}
 function openRoute(route){if(!route)return;if(!started){if(route.type==="chat"||route.type==="calendar"||route.type==="task"||route.type==="query")pendingNotificationRoute=route;return}closeModal();if(route.type==="chat"){page="Chat";mobileChatOpen=true;chatWith=route.channel||"Team";render()}else if(route.type==="task"){page="Work";render();if(tasks.some(t=>t.id===route.id))taskDetail(route.id);else toast("Task is no longer available")}else if(route.type==="query"){page="Home";render();queryDetail(route.id)}else if(route.type==="calendar"){page="Calendar";let entry=calendarEntries.find(x=>x.id===route.id);if(entry){calendarDay=entry.start;calendarMonth=new Date(entry.start+"T12:00:00");calendarMonth.setDate(1)}render()}else if(route.type==="notifications"){showNotifications()}}
 window.skoolNotificationReply=(route,body)=>{try{const r=typeof route==="string"?JSON.parse(route):route;if(started&&supportsV08()&&r.type==="chat"&&channels().includes(r.channel)&&typeof body==="string"&&body.trim()&&body.length<=4000){queueMessage({id:uid(),sender:me(),recipient:r.channel,body:body.trim(),created_at:now()});openRoute(r)}}catch{}};
 window.skoolOpenNotification=route=>{try{openRoute(typeof route==="string"?JSON.parse(route):route)}catch{}};
-function notify(title,body,route={type:"notifications"},sender=""){let n={id:uid(),title,body,route,sender,created_at:now(),recipient:me()};if(!cloud){state.notifications.unshift(n);localData();save()}else notifications.unshift(n);if(state.prefs.notifications){deliverNotification(n)}}
+function notify(title,body,route={type:"notifications"},sender=""){let n={id:uid(),title,body,route,sender,created_at:now(),recipient:me()};if(!cloud){state.notifications.unshift(n);localData();save()}else notifications.unshift(n);refreshNotificationBadge();if(state.prefs.notifications){deliverNotification(n)}}
+function refreshNotificationBadge(){
+ const button=$('.topactions [data-act="notifications"]');if(!button)return;
+ let badge=button.querySelector(".badge-count");if(!notifications.length){badge?.remove();return}
+ if(!badge){badge=document.createElement("span");badge.className="badge-count";badge.style.cssText="position:absolute;right:-5px;top:-5px";button.append(badge)}
+ badge.textContent=String(Math.min(99,notifications.length));
+}
 function queueLocal(title,body,route,sender,recipients){for(let recipient of new Set(recipients)){if(recipient===me()||!state.roster.includes(recipient))continue;state.notifications.unshift({id:uid(),title,body,route,sender,recipient,created_at:now()})}}
 function updateHTML(el,html){if(el&&el._lastHTML!==html){el.innerHTML=html;el._lastHTML=html}}
 function focusComposer(){
@@ -436,7 +442,18 @@ async function redeemInvitation(fd,mode){let name=normalizeName(fd.get("name")),
  let prior=cloud;cloud={url:info.url,key:info.key,email:"",token:j.access_token,refresh:j.refresh_token,expires:Date.now()+j.expires_in*1000,name:info.name,anonymous:true};try{await api("rpc/redeem_office_invite","POST",{p_token:info.token,p_name:info.name,p_mobile:mobile,p_photo:joinPhoto});ownMobile=mobile;state.cloud={...state.cloud,url:info.url,key:info.key};await finishCloud();toast("Welcome to the team, "+info.name)}catch(e){cloud=prior;throw e}}
 async function storeSession(){if(window.nativeSaveSession&&cloud){try{await window.nativeSaveSession(JSON.stringify(cloud))}catch{toast("Could not securely remember login.")}}}
 async function refreshSession(){if(!cloud)throw Error("Not connected");if(cloud.provider==="google"){if(Date.now()>cloud.expires){let e=Error("Session expired. Sign in again.");e.code="unauthorized";throw e}return}if(Date.now()<=cloud.expires-30000)return;if(!refreshing){let cur=cloud;refreshing=(async()=>{let r=await fetch(cur.url+"/auth/v1/token?grant_type=refresh_token",{method:"POST",headers:{apikey:cur.key,"Content-Type":"application/json"},body:JSON.stringify({refresh_token:cur.refresh})});if(!r.ok)throw Error("Session expired. Ask your admin to restore access.");let j=await r.json();if(cloud!==cur)throw Error("Session changed");cur.token=j.access_token;cur.refresh=j.refresh_token;cur.expires=Date.now()+j.expires_in*1000;await storeSession()})().finally(()=>refreshing=null)}await refreshing}
-async function finishCloud(initialSync=null){clearChatPrivate();calendarEntries=[];seenIDs.clear();queries=[];apiVersion=5;googleRevision=null;chatWith="Team";await pull(true,initialSync);if(cloud.provider!=="google"){try{let personal=await api("private_profiles","GET",null,"select=mobile");ownMobile=personal[0]?.mobile||""}catch{ownMobile=""}}state.cloud={...state.cloud,url:cloud.url,key:cloud.key||"",provider:cloud.provider||"supabase"};await save();await storeSession();clearInterval(timer);timer=setInterval(()=>{let interval=document.documentElement.dataset.workspaceMode==="local"?(document.hidden?3500:1200):cloud?.provider==="google"?(document.hidden?45000:!cloudHealthy?8000:page==="Chat"?1000:page==="Attendance"?1500:4000):5000;if(!activeWrites&&Date.now()-lastSyncAttempt>=interval)pull()},500);notifications=[];started=true;page="Home";lastRenderedPage="";closeModal();render();if(pendingNotificationRoute){let route=pendingNotificationRoute;pendingNotificationRoute=null;openRoute(route)}}
+async function finishCloud(initialSync=null){clearChatPrivate();notifications=[];calendarEntries=[];seenIDs.clear();queries=[];apiVersion=5;googleRevision=null;chatWith="Team";await pull(true,initialSync);if(cloud.provider!=="google"){try{let personal=await api("private_profiles","GET",null,"select=mobile");ownMobile=personal[0]?.mobile||""}catch{ownMobile=""}}state.cloud={...state.cloud,url:cloud.url,key:cloud.key||"",provider:cloud.provider||"supabase"};await save();await storeSession();clearInterval(timer);timer=setInterval(workspacePollTick,250);started=true;page="Home";lastRenderedPage="";closeModal();render();if(pendingNotificationRoute){let route=pendingNotificationRoute;pendingNotificationRoute=null;openRoute(route)}}
+function workspacePollInterval(hidden,healthy,notificationsEnabled,currentPage,provider){
+ if(!healthy)return 8000;
+ if(provider!=="google")return 5000;
+ if(hidden)return notificationsEnabled?6000:45000;
+ return currentPage==="Chat"?1000:1250;
+}
+function workspacePollTick(){
+ if(!started||!cloud||syncing||historyLoading||activeWrites)return;
+ const interval=workspacePollInterval(document.hidden,cloudHealthy,state.prefs.notifications,page,cloud.provider);
+ if(Date.now()-lastSyncAttempt>=interval)pull();
+}
 let refreshing=null;
 async function restoreCloud(){if(!window.nativeLoadSession)return false;try{let raw=await window.nativeLoadSession();if(!raw)return false;let {initialSync,...stored}=JSON.parse(raw);validateProject(stored.url,stored.key||"");cloud=stored;if(isGoogleURL(stored.url))cloud.provider="google";state.cloud={...state.cloud,url:cloud.url,key:cloud.key||"",provider:cloud.provider||"supabase"};await save();await refreshSession();await finishCloud(initialSync);return true}catch{cloud=null;cloudHealthy=false;return false}}
 
@@ -452,7 +469,7 @@ async function pull(initial=false,initialSync=null,force=false){if(!cloud||synci
  for(const x of m)seenIDs.add(x.id);if(!initial){for(const event of cal){let prev=oldCal.find(x=>x.id===event.id);if(event.kind==="leave"&&!prev&&event.author!==me()&&isAdmin()&&event.status==="Pending")notify("New leave request",event.author+" · "+formatDate(event.start),{type:"calendar",id:event.id},event.author);else if(event.kind==="leave"&&prev&&prev.status!==event.status&&event.author===me()&&event.updated_by!==me())notify("Leave "+event.status.toLowerCase(),formatDate(event.start),{type:"calendar",id:event.id});}for(const item of q){const previous=oldQueries.find(x=>x.id===item.id),last=item.events?.at(-1);if((!previous&&item.author!==me()&&isAdmin())||(previous&&item.updated_at!==previous.updated_at&&last?.author!==me()))notify(previous?"Query updated":"New task query",item.task_title,{type:"query",id:item.id},last?.author||item.author)}incoming.forEach(x=>notify(groupFor(x.recipient)?groupFor(x.recipient).name+" · "+x.sender:"Message from "+x.sender,(x.body||x.attachment?.name||"Attachment").slice(0,160),{type:"chat",channel:messageChannel(x)},x.sender));newTasks.forEach(x=>notify("New assigned task",x.title,{type:"task",id:x.id},x.created_by));changed.forEach(x=>notify("Task updated",x.title+" · "+statusLabel(x.status),{type:"task",id:x.id}));for(const x of t){const prev=oldTaskById.get(x.id);if(prev&&(prev.due||null)!==(x.due||null)&&x.deadlineBy!==me()&&(isAdmin()||x.assignees.includes(me())||x.created_by===me()))notify("Deadline changed",x.title+" · "+formatDate(x.due),{type:"task",id:x.id},x.deadlineBy||"")}}
  approvalNotifications(oldTasks,t,initial);if(supportsV10())queueReceipts();checkDueReminders();
  if(started&&(different||!wasOnline)){if(activeModal)refreshAfterModal=true;else render();}
- }catch(e){if(initial)throw e;if(e.code==="unauthorized"&&cloud?.provider==="google"){await forceMemberSignOut();return}if(cloudHealthy){cloudHealthy=false;toast("Cloud connection interrupted. Retrying…");if(started&&!activeModal)render()}}finally{syncing=false;lastSyncAttempt=Date.now()}}
+ }catch(e){if(initial)throw e;if(e.code==="unauthorized"&&cloud?.provider==="google"){await forceMemberSignOut();return}if(cloudHealthy){cloudHealthy=false;toast("Cloud connection interrupted. Retrying…");if(started&&!activeModal)render()}}finally{syncing=false}}
 async function connect(form){let fd=new FormData(form),url=String(fd.get("url")).trim().replace(/\/$/,""),password=String(fd.get("password")),code=String(fd.get("bootstrap")||"").trim();
  if(!isGoogleURL(url))throw Error("Use the deployed Google web app URL ending in /exec.");if(!passwordOK(password))throw Error("Use a strong Campus by Skool Co. password, at least 8 characters. Not your Gmail password.");await googleLogin(url,"palak",password,code,"Admin");state.cloud.adminURL=url;state.cloud.adminConfirmedURL=url;state.cloud.adminConfirmedAt=Date.now();await save()}
 
@@ -1024,7 +1041,26 @@ async function queryForm(){if(!supportsV06())throw Error("Update the workspace b
  if(cloud===session&&form.isConnected)refreshQueryTasks();
 }
 function queryDetail(id){let q=queries.find(x=>x.id===id);if(!q)throw Error("Query is unavailable.");modal(titlebar(q.task_title)+'<div class="row wrap"><span class="query-status">'+esc(q.status)+'</span><small class="sub">'+esc(q.author)+(q.brand?" · "+esc(q.brand):"")+'</small></div><div class="comment"><small>'+esc(q.author)+'</small>'+esc(q.body)+attachmentHTML(q.attachment)+'</div>'+q.events.map(e=>'<div class="comment"><small>'+esc(e.author)+' · '+formatTime(e.created_at)+'</small>'+esc(e.kind==="reply"?e.body:e.kind==="resolve"?"Resolved the query":"Reopened the query")+attachmentHTML(e.attachment)+'</div>').join("")+(q.status==="Pending"?'<form id="query-reply-form" data-id="'+esc(q.id)+'"><div class="field"><textarea name="body" maxlength="1200" placeholder="Add a reply…"></textarea></div>'+mediaPicker()+'<button class="button primary small">Send reply</button></form>':"")+(isAdmin()?'<div class="actions"><button class="button" data-act="query-status" data-val="'+esc(q.id)+'" data-operation="'+(q.status==="Resolved"?"reopen":"resolve")+'">'+(q.status==="Resolved"?"Reopen query":"Resolve query")+'</button></div>':""),true)}
-async function sendQuery(packet){if(!supportsV06())throw Error("Update the workspace backend first.");await googleCall({action:"query",...packet});while(syncing)await new Promise(r=>setTimeout(r,60));await pull();}
+async function writeAndReconcile(packet,accept){
+ const session=cloud;fastEpoch++;activeWrites++;
+ try{
+  const result=await googleCall(packet);
+  if(cloud!==session)throw Error("Session changed before confirmation");
+  if(accept(result)){scheduleSendSync();return result}
+  // Compatibility fallback for an older server that doesn't return the saved record.
+  activeWrites=Math.max(0,activeWrites-1);
+  try{while(syncing&&cloud===session)await new Promise(r=>setTimeout(r,60));if(cloud!==session)throw Error("Session changed before confirmation");await pull();return result}
+  finally{activeWrites++}
+ }finally{activeWrites=Math.max(0,activeWrites-1)}
+}
+function replaceSavedRow(rows,row){return [...rows.filter(x=>x.id!==row.id),row]}
+async function sendQuery(packet){
+ if(!supportsV06())throw Error("Update the workspace backend first.");
+ return writeAndReconcile({action:"query",...packet},result=>{
+  if(!result.query)return false;
+  queries=replaceSavedRow(queries,result.query).sort((a,b)=>b.updated_at.localeCompare(a.updated_at));return true
+ })
+}
 const dateKey=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 function calendarLabel(x){return x.kind==="leave"?x.author+" · Leave":x.title+(x.time?" · "+x.time+" IST · "+x.assigned:"")}
 function calendarClass(x){return x.kind==="holiday"?"holiday":x.kind==="closure"?"closure":x.status.toLowerCase()}
@@ -1038,7 +1074,14 @@ function calendarPage(){
 }
 function calendarRow(x){let actions="";const btn=(op,label)=>'<button class="button small" data-act="calendar-action" data-operation="'+op+'" data-val="'+esc(x.id)+'">'+label+'</button>';if(isAdmin()&&x.kind==="leave"&&x.status==="Pending")actions+=btn("approve","Approve")+btn("reject","Reject");if(x.kind==="leave"&&x.author===me()&&["Pending","Approved"].includes(x.status))actions+=btn("cancel","Cancel");if(isAdmin()&&x.kind==="leave"&&x.status==="Approved"&&x.author!==me()&&supportsV08())actions+=btn("cancel","Cancel approved leave");if(isAdmin()&&x.kind!=="leave"&&!x.recurring)actions+=btn("delete","Remove");return '<article class="calendar-event"><div><b>'+esc(calendarLabel(x))+'</b><small>'+formatDate(x.start)+(x.end!==x.start?" – "+formatDate(x.end):"")+'</small>'+(x.reason?'<p>'+esc(x.reason)+'</p>':"")+'</div><span class="calendar-status '+calendarClass(x)+'">'+esc(x.kind==="leave"?x.status:x.kind==="holiday"?"Holiday":x.kind==="closure"?"Closed":x.kind)+'</span>'+(actions?'<div class="calendar-event-actions">'+actions+'</div>':"")+'</article>'}
 function calendarForm(kind){if(!supportsV07()||!["leave","holiday","closure","meeting","event"].includes(kind)||kind==="leave"||kind!=="event"&&!isAdmin())throw Error("Not permitted.");modal(titlebar(kind==="leave"?"Request leave":kind==="holiday"?"Add festive holiday":kind==="closure"?"Add office closure":"Add "+kind)+'<form id="calendar-form" data-kind="'+kind+'">'+(kind!=="leave"?'<div class="field"><label>Name</label><input name="title" required maxlength="100" placeholder="Enter a name"></div>':"")+''+eventInputs(kind)+'<div class="formgrid"><div class="field"><label>Start date</label><input type="date" name="start" required value="'+esc(rangeBounds()[0])+'"></div><div class="field"><label>End date</label><input type="date" name="end" required value="'+esc(rangeBounds()[1])+'"></div></div><div class="field"><label>'+(kind==="leave"?"Reason (optional · private to admins)":"Details (optional)")+'</label><textarea name="reason" maxlength="500" placeholder="Add details…"></textarea></div><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">'+(kind==="leave"?"Submit request":"Add to calendar")+'</button></div></form>',true)}
-async function calendarSend(packet){if(!supportsV07())throw Error("Update the Google backend first.");await googleCall({action:"calendar",...packet});while(syncing)await new Promise(r=>setTimeout(r,80));await pull();render()}
+async function calendarSend(packet){
+ if(!supportsV07())throw Error("Update the Google backend first.");
+ await writeAndReconcile({action:"calendar",...packet},result=>{
+  if(packet.op==="delete"){calendarEntries=calendarEntries.filter(x=>x.id!==packet.id);return true}
+  if(!result.entry)return false;
+  calendarEntries=replaceSavedRow(calendarEntries,result.entry).sort((a,b)=>a.start.localeCompare(b.start));return true
+ });render()
+}
 // V0.8 conversation tools, recurring calendar, and notification routing.
 Object.assign(iconPaths,{
  star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>',
@@ -1048,11 +1091,15 @@ Object.assign(iconPaths,{
  image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
  download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>'
 });
+let notificationAudio=null;
+function playNotificationSound(){try{if(!notificationAudio){notificationAudio=new Audio("notification.wav");notificationAudio.preload="auto"}notificationAudio.currentTime=0;notificationAudio.play()?.catch(()=>{})}catch{}}
 async function deliverNotification(n){
+ const browserMode=!!document.documentElement.dataset.workspaceMode;
  let foreground=!document.hidden;
- try{if(window.nativeForeground)foreground=await window.nativeForeground()}catch{}
- if(foreground||!window.nativeNotify){if(foreground){toast(n);try{new Audio("notification.wav").play()?.catch(()=>{})}catch{}}return}
- try{await window.nativeNotify(n.title,n.body,JSON.stringify(n.route||{}),n.sender||"",safePhoto(member(n.sender||"").photo))}catch{}
+ // In the browser, display immediately without waiting for a host bridge call.
+ if(!browserMode)try{if(window.nativeForeground)foreground=await window.nativeForeground()}catch{}
+ if(foreground){toast(n);playNotificationSound();return}
+ if(window.nativeNotify)try{await window.nativeNotify(n.title,n.body,JSON.stringify(n.route||{}),n.sender||"",safePhoto(member(n.sender||"").photo))}catch{}
 }
 window.skoolNativeVisibility=hidden=>document.body.classList.toggle("app-hidden",!!hidden||document.hidden);
 document.addEventListener("visibilitychange",()=>{document.body.classList.toggle("app-hidden",document.hidden);if(!document.hidden&&started&&cloud)pull()});
@@ -1448,7 +1495,10 @@ async function assetPreview(b,id){
  const observer=new MutationObserver(()=>{if(!node.isConnected){URL.revokeObjectURL(url);observer.disconnect()}})
  observer.observe(overlay,{childList:true,subtree:true})
 }
-async function campusWrite(data){await v10Write({action:"campus",...data});closeModal();render()}
+async function campusWrite(data){
+ if(!supportsV10())throw Error("Update the workspace backend first.");
+ await writeAndReconcile({action:"campus",...data},result=>{if(!result.campus)return false;campus=result.campus;return true});closeModal();render()
+}
 document.addEventListener("change",async e=>{
  const el=e.target
  if(el.id==="cpMonth"&&el.value){invoiceMonth=el.value;render()}

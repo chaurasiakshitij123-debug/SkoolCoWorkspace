@@ -144,3 +144,19 @@ test("sending one click starts transport and appends message before server ackno
  const failed=deferred();c.googleCall=()=>failed.promise;c.queueMessage({id:"two",recipient:"Team",sender:"Member",body:"Retry me"});assert.equal(nodes.length,2);
  failed.reject(Error("Offline"));await new Promise(r=>setImmediate(r));assert.equal(c.outbox.get("two").status,"failed");assert.match(toasts.at(-1),/Retry/);
 });
+
+test("notification polling prioritizes visible pages and skips overlapping requests",()=>{
+ let calls=0;const c=vm.createContext({started:true,cloud:{provider:"google"},cloudHealthy:true,document:{hidden:false},state:{prefs:{notifications:true}},page:"Home",syncing:false,historyLoading:false,activeWrites:0,lastSyncAttempt:0,pull:()=>calls++});
+ vm.runInContext(slice("function workspacePollInterval(","let refreshing=null;"),c);
+ assert.equal(c.workspacePollInterval(false,true,true,"Chat","google"),1000);
+ assert.equal(c.workspacePollInterval(false,true,true,"Home","google"),1250);
+ assert.equal(c.workspacePollInterval(true,true,true,"Home","google"),6000);
+ assert.equal(c.workspacePollInterval(true,true,false,"Home","google"),45000);
+ c.workspacePollTick();assert.equal(calls,1);c.activeWrites=1;c.workspacePollTick();assert.equal(calls,1);c.activeWrites=0;c.syncing=true;c.workspacePollTick();assert.equal(calls,1);
+});
+test("confirmed query result updates locally without waiting on a second sync",async()=>{
+ let calls=0,pulls=0,scheduled=0;
+ const c=vm.createContext({cloud:{provider:"google"},fastEpoch:0,activeWrites:0,syncing:false,queries:[],googleCall:async()=>{calls++;return {ok:true,query:{id:"q",updated_at:"2026-12-24T00:00:00Z"}}},supportsV06:()=>true,pull:async()=>pulls++,scheduleSendSync:()=>scheduled++});
+ vm.runInContext(slice("async function writeAndReconcile(","const dateKey="),c);
+ await c.sendQuery({op:"create",id:"q"});assert.equal(calls,1);assert.equal(pulls,0);assert.equal(scheduled,1);assert.equal(c.queries[0].id,"q");assert.equal(c.activeWrites,0);
+});

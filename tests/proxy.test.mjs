@@ -286,3 +286,12 @@ test("sending clears typing in the same commit and retries do not duplicate mess
  s=await call(store,a,{action:"sync",channel:"Kshitij",clientVersion:8,featureVersion:10});assert.ok(!s.typing.includes("Kshitij"));assert.ok(s.messages.some(m=>m.id===row.id));
  assert.ok((await call(store,b,packet)).ok);assert.equal(store.data.records.messages.filter(m=>m.id===row.id).length,1);
 });
+
+test("calendar, query and campus writes return authorized committed data without another read",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij");
+ const task={id:randomUUID(),title:"Query target",description:"",assignees:["Kshitij"],status:"To do",kind:"Task",priority:"This week",link:"",due:null,brand:""};
+ assert.ok((await call(store,b,{action:"mutate",table:"tasks",method:"POST",row:task})).ok);
+ const query=await call(store,b,{action:"query",op:"create",id:randomUUID(),task_id:task.id,body:"Test"});assert.equal(query.query.body,"Test");
+ const event=await call(store,a,{action:"calendar",op:"create",id:randomUUID(),kind:"holiday",title:"Holiday",start:"2026-12-25",end:"2026-12-25"});assert.equal(event.entry.title,"Holiday");
+ const birthday=await call(store,b,{action:"campus",op:"birthday",day:"03-25"});assert.ok(birthday.campus.birthdays.some(x=>x.name==="Kshitij"));assert.deepEqual(birthday.campus.invoices,[]);
+});
