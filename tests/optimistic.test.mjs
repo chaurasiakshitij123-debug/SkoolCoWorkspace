@@ -75,3 +75,15 @@ test("ZIP supports one or one hundred original files, including duplicate filena
   assert.equal(view.getUint16(bytes.length-12,true),count);
  }
 });
+
+test("admin pinboard is absent for members on both Home and Work",()=>{
+ const c=fixture();
+ Object.assign(c,{employees:[{name:"Palak",role:"Admin"},{name:"Member",role:"Member"},{name:"Other",role:"Member"}],page:"Home",isAdmin:()=>false,icon:()=>"",mobileNotes:(_action,people)=>people.map(p=>p.name).join(","),boardSummary:()=>""});
+ vm.runInContext(slice("function taskPeople(","function taskStatuses("),c);
+ vm.runInContext(slice("function boards(","function mobileNotes("),c);
+ assert.ok(!c.boards().includes("Palak"));
+ assert.ok(!c.boards("work-member").includes("Palak"));
+ assert.ok(c.boards().includes("Other"));
+ c.isAdmin=()=>true;
+ assert.ok(c.boards().includes("Palak"));
+});
