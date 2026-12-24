@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHmac,randomUUID,randomBytes,pbkdf2Sync} from "node:crypto";
-import {execute,proxy,PUBLIC_ALIAS} from "../lib/workspace.js";
+import {execute,proxy,mediaGet,PUBLIC_ALIAS} from "../lib/workspace.js";
 import {settings,SupabaseStore} from "../lib/supabase.js";
 import {GET} from "../api/config.js";
 const secret="unit-test-only-secret";
@@ -300,4 +300,56 @@ test("calendar, query and campus writes return authorized committed data without
  const query=await call(store,b,{action:"query",op:"create",id:randomUUID(),task_id:task.id,body:"Test"});assert.equal(query.query.body,"Test");
  const event=await call(store,a,{action:"calendar",op:"create",id:randomUUID(),kind:"holiday",title:"Holiday",start:"2026-12-25",end:"2026-12-25"});assert.equal(event.entry.title,"Holiday");
  const birthday=await call(store,b,{action:"campus",op:"birthday",day:"03-25"});assert.ok(birthday.campus.birthdays.some(x=>x.name==="Kshitij"));assert.deepEqual(birthday.campus.invoices,[]);
+});
+
+test("1 GiB attachment metadata fits the record limit; partial upload is resumable and private",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),id=randomUUID(),size=1024*1024*1024,chunk=2*1024*1024;
+ const media=(p,token=b)=>call(store,token,{action:"media",id,...p});
+ const begin={op:"begin",name:"reel.mp4",mime:"video/mp4",size};
+ const start=await media(begin);assert.equal(start.ok,true);assert.equal(start.chunkSize,chunk);assert.equal(start.missing.length,512);
+ assert.equal((await media(begin,a)).code,"forbidden");
+ const bytes=Buffer.alloc(chunk);bytes.write("ftyp",4);
+ const part={op:"chunkBatch",parts:[{index:0,data:bytes.toString("base64")}]};
+ const result=await proxy(req({action:"media",id,token:b,...part}),{store,config:{secret}});
+ assert.equal(result.status,200);assert.equal((await result.json()).ok,true);
+ assert.equal((await media(begin)).missing.length,511);
+ assert.equal((await media(part)).ok,true);assert.equal(store.files.size,1);
+ assert.equal((await media({op:"finish"})).ok,false);
+ assert.equal((await media({...begin,size:size+1})).ok,false);
+ const metadata=store.data.records.media[0];assert.ok(JSON.stringify({...metadata,chunks:Array.from({length:512},()=>randomUUID())}).length<49500);
+ assert.equal((await media({op:"manifest"})).code,"forbidden");
+ assert.equal((await media({op:"abort"})).ok,true);assert.equal(store.files.size,0);
+ assert.equal((await media({...begin,size:size+1})).ok,false);
+});
+test("large file upload and authorized range download across chunks preserve original bytes",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),c=await login(store,"samarth"),id=randomUUID();
+ const size=13*1024*1024+23,chunk=2*1024*1024,bytes=Buffer.alloc(size,43);bytes.write("ftyp",4);
+ const media=p=>call(store,b,{action:"media",id,...p});
+ const start=await media({op:"begin",name:"clip.mp4",mime:"video/mp4",size});assert.equal(start.chunkSize,chunk);
+ for(let i=0;i<start.missing.length;i++)assert.equal((await media({op:"chunkBatch",parts:[{index:i,data:bytes.subarray(i*chunk,(i+1)*chunk).toString("base64")}]})).ok,true);
+ const done=await media({op:"finish"});assert.equal(done.attachment.size,size);
+ assert.equal((await media({op:"begin",name:"clip.mp4",mime:"video/mp4",size})).attachment.size,size);
+ assert.equal((await call(store,b,{action:"mutate",table:"messages",method:"POST",row:{id:randomUUID(),recipient:"Palak",body:"Large video",attachment_id:id}})).ok,true);
+ const request=(token,range)=>new Request("https://skool-test.vercel.app/api/workspace?media="+id,{headers:{...(token?{cookie:"__Host-skool-session="+token}:{}),...(range?{range}:{})}});
+ const opts={store,config:{secret}};
+ assert.equal((await mediaGet(request("", "bytes=0-1"),opts)).status,401);
+ assert.equal((await mediaGet(request(c,"bytes=0-1"),opts)).status,403);
+ assert.equal((await mediaGet(request(a,"bytes="+size+"-"),opts)).status,416);
+ let response=await mediaGet(request(a,"bytes="+(chunk-10)+"-"+(chunk+9)),opts);
+ assert.equal(response.status,206);assert.equal(response.headers.get("content-range"),"bytes "+(chunk-10)+"-"+(chunk+9)+"/"+size);
+ assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes.subarray(chunk-10,chunk+10));
+ response=await mediaGet(request(a,"bytes=0-"),opts);assert.equal((await response.arrayBuffer()).byteLength,chunk);
+ response=await mediaGet(request(a),opts);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+ assert.equal((await proxy(req({action:"media",op:"manifest",id,token:a}),opts)).status,403);
+});
+test("complete 1 GiB upload protocol can commit and attach every part without a 1 GiB server buffer",async()=>{
+ const store=new MemoryStore(),b=await login(store,"kshitij"),id=randomUUID(),chunk=2*1024*1024,size=1024*1024*1024;
+ // Simulated storage retains only object lengths; the actual engine validates every 2 MiB body.
+ store.upload=async(key,bytes)=>{assert.equal(bytes.length,chunk);store.files.set(key,bytes.length)};
+ const media=p=>call(store,b,{action:"media",id,...p});
+ const start=await media({op:"begin",name:"large.bin",mime:"application/octet-stream",size});
+ const data=Buffer.alloc(chunk,97).toString("base64");
+ for(const index of start.missing){const r=await media({op:"chunkBatch",parts:[{index,data}]});assert.equal(r.ok,true,r.error)}
+ const finish=await media({op:"finish"});assert.equal(finish.ok,true,finish.error);assert.equal(finish.attachment.size,size);assert.equal(store.files.size,512);
+ assert.equal((await call(store,b,{action:"mutate",table:"messages",method:"POST",row:{id:randomUUID(),recipient:"Palak",body:"Large attachment",attachment_id:id}})).ok,true);
 });

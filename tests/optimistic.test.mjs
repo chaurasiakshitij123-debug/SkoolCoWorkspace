@@ -195,11 +195,37 @@ test("visible images replace thumbnail with original bytes even if thumbnail is 
  const label={textContent:""};
  const tile={dataset:{mediaId:"one"},isConnected:true,querySelector:s=>s===".inline-media-status"?label:s.includes("img")?img:null};
  const cache=new Map();
- const c=vm.createContext({document:{hidden:false,querySelectorAll:()=>[tile]},IntersectionObserver:class{constructor(cb){callback=cb}observe(){observed++}unobserve(){}disconnect(){}},autoMediaObserver:null,autoMediaBusy:false,mediaLoading:false,cloud:{},mediaCache:cache,findAttachment:()=>({id:"one",mime:"image/png",name:"photo.png"}),loadMediaBlob:async()=>{loaded++;cache.set("one",{url:"blob:original"})},setTimeout(){}});
+ const c=vm.createContext({document:{hidden:false,querySelectorAll:()=>[tile]},IntersectionObserver:class{constructor(cb){callback=cb}observe(){observed++}unobserve(){}disconnect(){}},autoMediaObserver:null,autoMediaBusy:false,mediaLoading:false,LARGE_PREVIEW:32*1024*1024,cloud:{},mediaCache:cache,findAttachment:()=>({id:"one",mime:"image/png",name:"photo.png"}),loadMediaBlob:async()=>{loaded++;cache.set("one",{url:"blob:original"})},setTimeout(){}});
  vm.runInContext(slice("function observeChatMedia(","async function playInline("),c);
  c.observeChatMedia();assert.equal(observed,1);
  callback([{target:tile,isIntersecting:true}]);
  await new Promise(r=>setImmediate(r));
  assert.equal(loaded,1);assert.equal(img.src,"blob:original");assert.equal(tile.dataset.originalReady,"yes");
  c.observeChatMedia();assert.equal(observed,1);
+});
+test("large upload retries only missing chunks and reports committed progress",async()=>{
+ const calls=[],progress=[],size=5*1024*1024,step=2*1024*1024;
+ const c=vm.createContext({Uint8Array,Math,Set,Array,Error,makeMediaThumb:async()=>"",bytes64:b=>String(b.length)});
+ vm.runInContext(slice("async function uploadFileParts(","function abortBatchUploads("),c);
+ const f={name:"clip.mp4",size,slice:(start,end)=>({arrayBuffer:async()=>new ArrayBuffer(end-start)})};
+ await c.uploadFileParts(f,"video/mp4","id",async p=>{
+  calls.push(p);
+  if(p.op==="begin")return {chunkSize:step,missing:[1,2]};
+  if(p.op==="finish")return {attachment:{id:"id",size}};
+  return {ok:true};
+ },()=>{},n=>progress.push(n));
+ assert.deepEqual(calls.filter(x=>x.op==="chunkBatch").map(x=>x.parts[0].index),[1,2]);
+ assert.equal(progress[0],step);assert.equal(progress.at(-1),size);
+});
+test("streamed ZIP emits valid descriptors and central directory without buffering complete files",async()=>{
+ const pieces=[],c=vm.createContext({TextEncoder,Uint32Array,Uint8Array,DataView,Set,Math,Error});
+ vm.runInContext(slice("const crcTable=","function zipStored("),c);
+ vm.runInContext(slice("async function streamZIP(","async function saveLargeZIP("),c);
+ const files=[{name:"clip.mp4",size:3},{name:"clip.mp4",size:2}],content=[[1,2,3],[4,5]];
+ await c.streamZIP(files,{write:async bytes=>pieces.push(Buffer.from(bytes))},async function*(f){const bytes=content[files.indexOf(f)];for(const b of bytes)yield new Uint8Array([b])});
+ const zip=Buffer.concat(pieces),end=zip.length-22,offset=zip.readUInt32LE(end+16);
+ assert.equal(zip.readUInt32LE(end),0x06054b50);assert.equal(zip.readUInt16LE(end+10),2);
+ assert.equal(zip.readUInt32LE(offset),0x02014b50);assert.equal(zip.readUInt16LE(offset+8),0x808);
+ assert.equal(zip.readUInt32LE(offset+16),0x55bc801d);assert.equal(zip.readUInt32LE(offset+24),3);
+ assert.ok(zip.includes(Buffer.from("1-clip.mp4")));
 });

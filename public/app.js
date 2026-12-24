@@ -567,7 +567,7 @@ async function mutate(table,method,row,id){if(cloud){if(cloud.provider==="google
 function rerender(){if(started)render()}
 // V0.9: shared, lightweight chat and task UI.
 const supportsV09=()=>apiVersion>=9&&cloud?.provider==="google";
-const batchFiles=new WeakMap(),batchLimit=24*1024*1024;
+const batchFiles=new WeakMap(),batchLimit=1024*1024*1024;
 const reactionEmoji=["👍","❤️","🔥","😂","✅","👀","🎉","🙏","😮","😢"];
 let presence={},batchTail=Promise.resolve();
 function attachmentsOf(m){return Array.isArray(m?.attachments)&&m.attachments.length?m.attachments:m?.attachment?[m.attachment]:[]}
@@ -651,53 +651,79 @@ function showBatchDraft(form,files,mode){
 function clearBatchDraft(form){if(form){for(const u of batchFiles.get(form)?.urls||[])if(u)URL.revokeObjectURL(u);batchFiles.delete(form);if(form.elements.media)form.elements.media.value="";resetMediaLabel(form)}const p=$(".batch-draft");if(p){p.hidden=true;p.innerHTML=""}}
 async function capturedMedia(session,packet){
  if(cloud!==session)throw Error("Session changed");
- for(let i=0;;i++){try{return await googleRequest(session.url,{action:"media",...packet,token:session.token})}catch(e){if(cloud!==session||i>=2||!["busy","network"].includes(e.code)||packet.op==="begin")throw e;await new Promise(r=>setTimeout(r,600*(i+1)))}}
+ for(let i=0;;i++){try{return await googleRequest(session.url,{action:"media",...packet,token:session.token})}catch(e){if(cloud!==session||i>=3||!(["busy","network"].includes(e.code)||e.name==="TypeError"||e.name==="SyntaxError"))throw e;await new Promise(r=>setTimeout(r,600*(i+1)))}}
 }
 function renderBatchProgress(item){if(page==="Chat"&&started&&Date.now()-(item.lastRender||0)>180){item.lastRender=Date.now();refreshChat()}}
 function queueBatch(row,files,mode){
- const item={row,files,mode,session:cloud,status:"queued",running:false,aborted:false,uploaded:[],progress:0};
+ const item={row,files,mode,session:cloud,status:"queued",running:false,aborted:false,uploaded:[],uploadIDs:[],progress:0};
  outbox.set(row.id,item);showPendingMessage(item);scheduleBatch(item);
 }
 function scheduleBatch(item){item.status="queued";item.aborted=false;scheduleChatPaint();batchTail=batchTail.catch(()=>{}).then(()=>runBatch(item))}
+async function uploadFileParts(file,mime,id,call,check,progress){
+ check();
+ const preview=mime==="application/octet-stream"||mime.startsWith("audio/")||mime.startsWith("image/")&&file.size>32*1024*1024?"":await makeMediaThumb(file,mime);
+ check();
+ const start=await call({op:"begin",id,name:file.name,mime,size:file.size,preview});
+ if(start.attachment){progress(file.size);return start.attachment}
+ const step=start.chunkSize;
+ if(!Number.isInteger(step)||step<1||step>2*1024*1024)throw Error("Invalid upload configuration");
+ const count=Math.ceil(file.size/step),missing=start.missing??Array.from({length:count},(_,i)=>i);
+ if(!Array.isArray(missing)||new Set(missing).size!==missing.length||missing.some(i=>!Number.isInteger(i)||i<0||i>=count))throw Error("Invalid resume state");
+ const partSize=i=>Math.min(step,file.size-i*step);
+ let done=file.size-missing.reduce((n,i)=>n+partSize(i),0);progress(done);
+ const batch=step>512*1024?1:3;
+ for(let k=0;k<missing.length;k+=batch){
+  check();const parts=[];
+  for(const index of missing.slice(k,k+batch)){
+   const part=file.slice(index*step,index*step+partSize(index));
+   parts.push({index,data:bytes64(new Uint8Array(await part.arrayBuffer()))});
+  }
+  check();await call({op:"chunkBatch",id,parts});
+  done+=parts.reduce((n,x)=>n+partSize(x.index),0);progress(done);
+ }
+ check();const result=await call({op:"finish",id});
+ if(!result.attachment||result.attachment.size!==file.size)throw Error("Upload completion could not be verified");
+ return result.attachment;
+}
+function abortBatchUploads(item){
+ if(cloud!==item.session)return;
+ for(const id of new Set([...(item.uploadIDs||[]),...(item.uploaded||[]).filter(Boolean).map(a=>a.id)].filter(Boolean)))capturedMedia(item.session,{op:"abort",id}).catch(()=>{});
+}
 async function runBatch(item){
  if(item.aborted||!outbox.has(item.row.id)||cloud!==item.session)return;
- const session=item.session;item.running=true;item.status="uploading";item.progress=0;if(page==="Chat")refreshChat();
+ const session=item.session;item.running=true;item.status="uploading";if(page==="Chat")refreshChat();
  const total=item.files.reduce((n,f)=>n+f.size,0),progress=item.files.map((f,i)=>item.uploaded[i]?f.size:0);
- let next=0;const currentIDs=new Set();let failed=null;
+ item.uploadIDs??=[];let next=0,failed=null;
+ const update=(index,n)=>{progress[index]=n;item.progress=Math.min(99,progress.reduce((sum,x)=>sum+x,0)/total*100);renderBatchProgress(item)};
+ const check=()=>{if(item.aborted||cloud!==session||failed)throw Error("Upload cancelled")};
  const worker=async()=>{
   while(!failed&&next<item.files.length){
-   const index=next++,f=item.files[index];if(item.uploaded[index])continue;
-   const mime=validateMedia(f,item.mode==="document"),id=uid();currentIDs.add(id);
+   const index=next++,file=item.files[index];if(item.uploaded[index])continue;
+   const mime=validateMedia(file,item.mode==="document"),id=item.uploadIDs[index]??=uid();
    try{
-    if(item.aborted||cloud!==session)throw Error("Upload cancelled");
-    const preview=mime==="application/octet-stream"||mime.startsWith("audio/")?"":await makeMediaThumb(f,mime);
-    const start=await capturedMedia(session,{op:"begin",id,name:f.name,mime,size:f.size,preview});
-    const step=start.chunkSize;if(!Number.isInteger(step)||step<1||step>512*1024)throw Error("Invalid upload configuration");
-    for(let i=0,off=0;off<f.size;){
-     if(failed||item.aborted||cloud!==session)throw Error("Upload cancelled");
-     const parts=[];
-     for(let j=0;j<3&&off<f.size;j++,i++,off+=step){const part=f.slice(off,off+step);parts.push({index:i,data:bytes64(new Uint8Array(await part.arrayBuffer()))})}
-     await capturedMedia(session,{op:"chunkBatch",id,parts});progress[index]=Math.min(off,f.size);item.progress=Math.min(99,progress.reduce((n,x)=>n+x,0)/total*100);renderBatchProgress(item);
-    }
-    if(failed||item.aborted)throw Error("Upload cancelled");
-    const result=await capturedMedia(session,{op:"finish",id});item.uploaded[index]=result.attachment;currentIDs.delete(id);
-    if(result.attachment)try{cacheMedia(id,new Blob([f],{type:mime}))}catch{}
+    const attachment=await uploadFileParts(file,mime,id,p=>capturedMedia(session,p),check,n=>update(index,n));
+    item.uploaded[index]=attachment;
+    if(file.size<=48*1024*1024)try{cacheMedia(id,new Blob([file],{type:mime}))}catch{}
    }catch(e){failed=failed||e;throw e}
   }
  };
  try{
   const results=await Promise.allSettled(Array.from({length:Math.min(2,item.files.length)},worker));
   if(failed||results.some(x=>x.status==="rejected"))throw failed||results.find(x=>x.status==="rejected").reason;
-  if(item.aborted||cloud!==session)throw Error("Upload cancelled");
-  item.row={...item.row,attachment_ids:item.uploaded.map(a=>a.id),attachments:item.uploaded,attachment:item.uploaded[0]};
+  check();item.row={...item.row,attachment_ids:item.uploaded.map(a=>a.id),attachments:item.uploaded,attachment:item.uploaded[0]};
   item.progress=100;item.running=false;item.status="sending";await transmitMessage(item);
  }catch(e){
-  if(cloud===session){for(const id of [...currentIDs,...item.uploaded.filter(Boolean).map(a=>a.id)]){try{await capturedMedia(session,{op:"abort",id})}catch{}}item.uploaded=[];
-   if(item.aborted){outbox.delete(item.row.id);toast("Upload cancelled")}else{item.status="failed";item.error=e.message;toast("Upload failed: "+e.message)}
+  if(cloud===session){
+   if(item.aborted){abortBatchUploads(item);outbox.delete(item.row.id);toast("Upload cancelled")}
+   else{item.status="failed";item.error=e.message;toast("Upload paused: "+e.message+". Tap Retry to resume.")}
   }
  }finally{item.running=false;if(cloud===session&&page==="Chat")refreshChat()}
 }
-function cancelBatch(id){const item=outbox.get(id);if(!item?.files)return;if(item.status==="sending"||item.status==="sent")return;item.aborted=true;if(!item.running)outbox.delete(id);if(page==="Chat")refreshChat()}
+function cancelBatch(id){
+ const item=outbox.get(id);if(!item?.files||item.status==="sending"||item.status==="sent")return;
+ item.aborted=true;if(!item.running){abortBatchUploads(item);outbox.delete(id)}
+ if(page==="Chat")refreshChat();
+}
 function crc32(bytes){let c=0xffffffff;for(const b of bytes)c=crcTable[(c^b)&255]^(c>>>8);return(c^0xffffffff)>>>0}
 const crcTable=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=(n&1)?0xedb88320^(n>>>1):n>>>1;return n>>>0});
 function zipStored(files){
@@ -725,9 +751,47 @@ async function downloadConversationZIP(channel){
  }while(after);
  return downloadZIP(files,"SkoolCo_"+channelName(channel).replace(/[^a-z0-9_-]/gi,"_")+".zip");
 }
+// ZIP32 stored entries, with a data descriptor for each streamed file.
+async function streamZIP(files,writer,read,progress=()=>{}){
+ const encoder=new TextEncoder(),central=[],names=new Set();let offset=0,centralSize=0,done=0;
+ const write=async bytes=>{await writer.write(bytes);offset+=bytes.byteLength};
+ for(const f of files){
+  let name=String(f.name||"file").replace(/[\\/\x00-\x1f]/g,"_").replace(/^\.+/,"_")||"file",base=name,i=1;
+  while(names.has(name.toLowerCase()))name=(i++)+"-"+base;names.add(name.toLowerCase());
+  const n=encoder.encode(name),start=offset,h=new Uint8Array(30+n.length),v=new DataView(h.buffer);
+  v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint16(6,0x808,true);v.setUint16(12,0x21,true);v.setUint16(26,n.length,true);h.set(n,30);await write(h);
+  let crc=0xffffffff,size=0;
+  for await(const data of read(f)){
+   for(const b of data)crc=crcTable[(crc^b)&255]^(crc>>>8);
+   size+=data.byteLength;await write(data);
+   if(size>f.size)throw Error("Incomplete ZIP entry");
+  }
+  if(size!==f.size)throw Error("Incomplete ZIP entry");
+  crc=(crc^0xffffffff)>>>0;const descriptor=new Uint8Array(16),d=new DataView(descriptor.buffer);
+  d.setUint32(0,0x08074b50,true);d.setUint32(4,crc,true);d.setUint32(8,size,true);d.setUint32(12,size,true);await write(descriptor);
+  const ch=new Uint8Array(46+n.length),cv=new DataView(ch.buffer);
+  cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint16(8,0x808,true);cv.setUint16(14,0x21,true);cv.setUint32(16,crc,true);cv.setUint32(20,size,true);cv.setUint32(24,size,true);cv.setUint16(28,n.length,true);cv.setUint32(42,start,true);ch.set(n,46);central.push(ch);centralSize+=ch.length;progress(++done,files.length);
+ }
+ const centralOffset=offset;for(const ch of central)await write(ch);
+ const end=new Uint8Array(22),e=new DataView(end.buffer);e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,centralSize,true);e.setUint32(16,centralOffset,true);await write(end);
+}
+async function saveLargeZIP(files,name){
+ const session=cloud;let handle;
+ if(typeof window.showSaveFilePicker!=="function")throw Error("Open Campus in desktop Chrome or Edge to save a large ZIP, or download the files individually.");
+ try{handle=await window.showSaveFilePicker({suggestedName:name})}catch(e){if(e.name==="AbortError")return;throw e}
+ const writer=await handle.createWritable(),progress=document.createElement("div");progress.className="zip-progress";document.body.append(progress);progress.textContent="Downloading ZIP…";
+ try{await streamZIP(files,writer,a=>mediaByteChunks(a,session),(n,total)=>progress.textContent="Downloading ZIP · "+n+" / "+total);await writer.close();toast("Saved "+name)}
+ catch(e){await writer.abort().catch(()=>{});throw e}finally{progress.remove()}
+}
 async function downloadZIP(files,name){
  if(!files.length)throw Error("No files to download");
  if(files.length>=65535||files.reduce((n,x)=>n+x.size,0)>1024*1024*1024)throw Error("ZIP exceeds 1 GB. Download smaller groups.");
+ if(files.reduce((n,x)=>n+x.size,0)>64*1024*1024){
+  if(navigator.userActivation?.isActive)return saveLargeZIP(files,name);
+  // The conversation listing may have consumed the original user gesture.
+  modal(titlebar("Download large ZIP")+'<p>Save the archive directly to your device.</p><button id="save-large-zip" class="button primary">Save ZIP</button>',true);
+  $("#save-large-zip").onclick=()=>{closeModal();saveLargeZIP(files,name).catch(e=>toast(e.message))};return;
+ }
  const session=cloud,progress=document.createElement("div");progress.className="zip-progress";progress.setAttribute("role","status");document.body.append(progress);
  const contents=new Array(files.length);let next=0,done=0;
  try{
@@ -759,7 +823,7 @@ function annotationSVG(a){
 }
 function redrawAnnotations(drawOnly=false){const st=annotationState,svg=$("#annotation-layer");if(!st||!svg)return;svg.innerHTML=st.rows.map(annotationSVG).join("")+(st.draft?annotationSVG(st.draft):"");if(drawOnly)return;const list=$("#annotation-comments");if(list)list.innerHTML=st.rows.map(r=>'<div class="comment"><small>'+esc(r.author)+' · '+esc(r.kind)+'</small>'+esc(r.comment||"Annotation")+(r.author===me()||isAdmin()?'<button class="button small" data-act="annotation-remove" data-val="'+esc(r.id)+'">Remove</button>':"")+'</div>').join("")}
 async function openAnnotations(id){
- const a=findAttachment(id);if(!supportsV09()||!a?.mime.startsWith("image/"))throw Error("Image not available");
+ const a=findAttachment(id);if(!supportsV09()||!a?.mime.startsWith("image/"))throw Error("Image not available");if(a.size>LARGE_PREVIEW)throw Error("This image is too large for the annotation editor. Download the original.");
  modal(titlebar("Annotate "+a.name)+'<div id="annotation-loading" class="callout">Loading image and annotations…</div>');
  const marker=$("#annotation-loading"),session=cloud;const [blob,result]=await Promise.all([loadMediaBlob(a),googleCall({action:"annotation",op:"list",attachment_id:id})]);
  if(!marker?.isConnected||cloud!==session)return;mediaPreviewURL=URL.createObjectURL(blob);
@@ -850,8 +914,8 @@ case "calendar-rule":calendarRuleForm(val);break;
 case "calendar-rules":calendarRulesModal();break;
 case "calendar-rule-delete":await v08Call({action:"calendarRule",op:"delete",id:val});calendarRulesModal();break;
 case "calendar-action":{if(!supportsV07())throw Error("Update your backend first.");b.disabled=true;try{await calendarSend({op:b.dataset.operation,id:val});toast("Calendar updated")}finally{b.disabled=false}break}
-case "retry-message":{let item=outbox.get(val);if(item?.status==="failed"){if(item.files&&item.uploaded.length<item.files.length)scheduleBatch(item);else transmitMessage(item);}break}
-case "discard-message":{if(outbox.get(val)?.status==="failed"){const item=outbox.get(val);outbox.delete(val);if(item.files&&item.session===cloud)for(const a of item.uploaded||[])capturedMedia(item.session,{op:"abort",id:a.id}).catch(()=>{});refreshChat()}break}
+case "retry-message":{let item=outbox.get(val);if(item?.status==="failed"){if(item.files&&item.uploaded.filter(Boolean).length<item.files.length)scheduleBatch(item);else transmitMessage(item);}break}
+case "discard-message":{if(outbox.get(val)?.status==="failed"){const item=outbox.get(val);outbox.delete(val);if(item.files&&item.session===cloud)abortBatchUploads(item);refreshChat()}break}
 case "chat-options":conversationOptions(val);break;
 case "clear-chat":case "exit-group":{
  const leave=act==="exit-group";
@@ -984,27 +1048,33 @@ document.addEventListener("pointerover",e=>{const b=e.target.closest(".button,.n
 const MEDIA_TYPES=["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime","audio/webm","audio/mp4","audio/ogg","application/octet-stream"];
 function mediaPicker(compact=false){if(!supportsV06())return compact?'<button type="button" class="icon-btn" data-act="media-unavailable" aria-label="Attach media">'+icon("paperclip")+'</button>':'<small class="sub">Update the workspace backend to attach images and videos.</small>';const picker=supportsV08()&&compact?'<button type="button" class="button media-label" data-act="attach-menu" title="Attach file">'+icon("paperclip")+'</button><div class="attach-menu" hidden><button type="button" data-act="attach-type" data-val="document">'+icon("file")+' Document</button><button type="button" data-act="attach-type" data-val="media">'+icon("image")+' Photos &amp; videos</button></div><input type="file" name="media" multiple hidden>':'<label class="button media-label" title="Attach an image or video">'+icon("paperclip")+(compact?"":" Attach image / video")+'<input type="file" name="media" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"></label>';return '<div class="media-picker '+(compact?"compact":"")+'">'+picker+'<span class="media-filename" aria-live="polite"></span><button type="button" class="icon-btn media-remove" data-act="media-remove" aria-label="Remove attachment" hidden>'+icon("close")+'</button><small class="media-progress" aria-live="polite"></small><button type="button" class="button small transfer-cancel" data-act="media-cancel" hidden>Cancel</button></div>'}
 function fileMime(f){const fallback={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mov:"video/quicktime"};return MEDIA_TYPES.includes(f.type.split(";")[0])?f.type.split(";")[0]:fallback[f.name.split(".").pop().toLowerCase()]||""}
-function validateMedia(f,doc=false){let mime=doc&&supportsV08()?"application/octet-stream":fileMime(f);if(!mime||!f.size||f.size>(mime.startsWith("image/")?5:12)*1024*1024)throw Error("Choose a JPG, PNG, GIF or WebP up to 5 MB, or a video/document up to 12 MB.");return mime}
+function validateMedia(f,doc=false){let mime=doc&&supportsV08()?"application/octet-stream":fileMime(f);if(!mime||!f.size||f.size>batchLimit)throw Error("Choose a supported image, video or document up to 1 GB.");return mime}
 function resetMediaLabel(form){if(!form)return;let file=form.elements.media?.files[0],label=form.querySelector(".media-filename"),remove=form.querySelector(".media-remove"),progress=form.querySelector(".media-progress");if(label)label.textContent=file?(form.elements.media.files.length>1?form.elements.media.files.length+" files":file.name):"";if(remove)remove.hidden=!file;if(progress)progress.textContent=""}
 const bytes64=bytes=>{let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
 function decodeBytes(data){let raw=atob(data),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return bytes}
-async function mediaCall(packet){for(let i=0;;i++){try{return await googleCall({action:"media",...packet})}catch(e){if(i>=2||!["busy","network"].includes(e.code)||packet.op==="begin")throw e;await new Promise(r=>setTimeout(r,700*(i+1)))}}}
-const sentBatchFiles=new WeakMap();let cancelUpload=false;
+async function mediaCall(packet){for(let i=0;;i++){try{return await googleCall({action:"media",...packet})}catch(e){if(i>=3||!(["busy","network"].includes(e.code)||e.name==="TypeError"||e.name==="SyntaxError"))throw e;await new Promise(r=>setTimeout(r,700*(i+1)))}}}
+const sentBatchFiles=new WeakMap(),uploadResume=new WeakMap();let cancelUpload=false;
 async function uploadMedia(form,file=null,doc=false){
  const f=file||form?.elements.media?.files[0];if(!f)return undefined;
  if(!supportsV06())throw Error("Ask your admin to update the workspace backend.");
  if(mediaLoading)throw Error("Another media transfer is in progress.");
- let mime=validateMedia(f,doc),cached=formMedia.get(form);if(cached?.file===f)return cached.id;
- const id=uid(),progress=form.querySelector(".media-progress"),session=cloud;mediaLoading=true;cancelUpload=false;const cancel=form.querySelector(".transfer-cancel");if(cancel)cancel.hidden=false;
+ const mime=validateMedia(f,doc),cached=formMedia.get(form);if(cached?.file===f)return cached.id;
+ const session=cloud,prior=uploadResume.get(form),id=prior?.file===f&&prior.session===session?prior.id:uid();
+ if(prior&&prior.id!==id&&prior.session===session)capturedMedia(session,{op:"abort",id:prior.id}).catch(()=>{});
+ uploadResume.set(form,{file:f,id,session});const progress=form.querySelector(".media-progress");mediaLoading=true;cancelUpload=false;
+ const cancel=form.querySelector(".transfer-cancel");if(cancel)cancel.hidden=false;
  const show=t=>{if(progress)progress.textContent=t};
- try{show("Preparing upload…");const preview=supportsV07()&&mime!=="application/octet-stream"&&!mime.startsWith("audio/")?await makeMediaThumb(f,mime):"";const start=await mediaCall({op:"begin",id,name:f.name,mime,size:f.size,preview});const step=start.chunkSize;if(!Number.isInteger(step)||step<1||step>512*1024)throw Error("Invalid upload configuration.");
-  for(let i=0,offset=0;offset<f.size;){
-   if(cloud!==session||cancelUpload)throw Error(cancelUpload?"Upload cancelled":"Session changed.");
-   const parts=[];for(let j=0;j<3&&offset<f.size;j++,i++,offset+=step)parts.push({index:i,data:bytes64(new Uint8Array(await f.slice(offset,offset+step).arrayBuffer()))});
-   await mediaCall({op:"chunkBatch",id,parts});show("Uploading "+Math.min(100,Math.round(offset/f.size*100))+"%");
-  }
-  const done=await mediaCall({op:"finish",id});formMedia.set(form,{file:f,id,attachment:done.attachment});if(done.attachment){try{cacheMedia(id,new Blob([f],{type:mime}))}catch{}}show("Uploaded");return id;
- }catch(e){if(cloud===session)try{await mediaCall({op:"abort",id})}catch{}show("Upload failed");throw e}finally{mediaLoading=false;if(cancel)cancel.hidden=true}
+ const check=()=>{if(cloud!==session||cancelUpload)throw Error(cancelUpload?"Upload cancelled":"Session changed.")};
+ try{
+  show("Preparing upload…");
+  const attachment=await uploadFileParts(f,mime,id,p=>capturedMedia(session,p),check,n=>show("Uploading "+Math.round(n/f.size*100)+"%"));
+  formMedia.set(form,{file:f,id,attachment});uploadResume.delete(form);
+  if(f.size<=48*1024*1024)try{cacheMedia(id,new Blob([f],{type:mime}))}catch{}
+  show("Uploaded");return id;
+ }catch(e){
+  if(cancelUpload&&cloud===session){uploadResume.delete(form);try{await capturedMedia(session,{op:"abort",id})}catch{}}
+  show(cancelUpload?"Upload cancelled":"Upload paused — retry to resume");throw e;
+ }finally{mediaLoading=false;if(cancel)cancel.hidden=true}
 }
 function attachmentHTML(a){if(!a||!a.id)return "";return '<button type="button" class="attachment-card" data-act="media-open" data-val="'+esc(a.id)+'">'+icon(a.mime?.startsWith("video/")?"work":"link")+'<span><b>'+esc(a.name)+'</b><small>'+ (Number(a.size)/1048576).toFixed(1)+' MB · '+(a.mime?.startsWith("video/")?"Video":"Image")+'</small></span>'+icon("arrow")+'</button>'}
 function findAttachment(id){return [...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).find(x=>x?.id===id)}
@@ -1020,9 +1090,39 @@ function cacheMedia(id,blob){
 }
 async function loadMediaBlob(a){
  if(mediaCache.has(a.id)){const entry=mediaCache.get(a.id);mediaCache.delete(a.id);mediaCache.set(a.id,entry);return entry.blob;}if(mediaRequests.has(a.id))return mediaRequests.get(a.id);
- const session=cloud;const request=(async()=>{let parts=[],total=1;for(let i=0;i<total;){if(cloud!==session)throw Error("Session changed.");if(supportsV07()){let x=await mediaCall({op:"getBatch",id:a.id,index:i,count:4});if(!Array.isArray(x.data)||!x.data.length||x.data.length>4||x.index!==i||!Number.isInteger(x.total)||x.total<1||x.total>40||i+x.data.length>x.total)throw Error("Invalid media response");total=x.total;parts.push(...x.data.map(decodeBytes));i+=x.data.length;}else{let x=await mediaCall({op:"get",id:a.id,index:i});if(!Number.isInteger(x.total)||x.total<1||x.total>40||x.index!==i)throw Error("Invalid media response");total=x.total;parts.push(decodeBytes(x.data));i++}}
+ const session=cloud;const request=(async()=>{let parts=[],total=1;for(let i=0;i<total;){if(cloud!==session)throw Error("Session changed.");if(supportsV07()){let x=await mediaCall({op:"getBatch",id:a.id,index:i,count:4});if(!Array.isArray(x.data)||!x.data.length||x.data.length>4||x.index!==i||!Number.isInteger(x.total)||x.total<1||x.total>512||i+x.data.length>x.total)throw Error("Invalid media response");total=x.total;parts.push(...x.data.map(decodeBytes));i+=x.data.length;}else{let x=await mediaCall({op:"get",id:a.id,index:i});if(!Number.isInteger(x.total)||x.total<1||x.total>512||x.index!==i)throw Error("Invalid media response");total=x.total;parts.push(decodeBytes(x.data));i++}}
  if(cloud!==session)throw Error("Session changed.");const blob=new Blob(parts,{type:a.mime});if(blob.size!==a.size)throw Error("Incomplete media download.");cacheMedia(a.id,blob);return blob;})();
  mediaRequests.set(a.id,request);try{return await request}finally{if(mediaRequests.get(a.id)===request)mediaRequests.delete(a.id)}
+}
+const LARGE_PREVIEW=32*1024*1024;
+function mediaURL(a,download=false){return "/api/workspace?media="+encodeURIComponent(a.id)+(download?"&download=1":"")}
+async function* mediaByteChunks(a,session=cloud){
+ const step=2*1024*1024;
+ for(let offset=0;offset<a.size;){
+  if(cloud!==session)throw Error("Session changed");
+  const end=Math.min(a.size-1,offset+step-1);let bytes;
+  for(let attempt=0;;attempt++){
+   try{
+    const r=await fetch(mediaURL(a),{headers:{Range:"bytes="+offset+"-"+end},cache:"no-store",credentials:"same-origin"});
+    if(r.status===401||r.status===403)throw Object.assign(Error("Attachment access denied"),{permanent:true});
+    if(r.status!==206||r.headers.get("content-range")!=="bytes "+offset+"-"+end+"/"+a.size)throw Error("Invalid media range");
+    bytes=new Uint8Array(await r.arrayBuffer());if(bytes.length!==end-offset+1)throw Error("Incomplete media range");break;
+   }catch(e){if(e.permanent||attempt>=3||cloud!==session)throw e;await new Promise(r=>setTimeout(r,500*(attempt+1)))}
+  }
+  if(cloud!==session)throw Error("Session changed");
+  yield bytes;offset=end+1;
+ }
+}
+async function saveLargeMedia(a){
+ const session=cloud;
+ if(typeof window.showSaveFilePicker!=="function"){
+  // Fallback uses a browser download (no JavaScript whole-file base64 allocation).
+  const link=document.createElement("a");link.href=mediaURL(a,true);link.download=a.name;document.body.append(link);link.click();link.remove();toast("Download requested");return;
+ }
+ let handle;try{handle=await window.showSaveFilePicker({suggestedName:a.name})}catch(e){if(e.name==="AbortError")return;throw e}
+ const writer=await handle.createWritable(),progress=document.createElement("div");progress.className="zip-progress";document.body.append(progress);let written=0;
+ try{for await(const bytes of mediaByteChunks(a,session)){await writer.write(bytes);written+=bytes.length;progress.textContent="Downloading "+Math.round(written/a.size*100)+"%"}await writer.close();toast("Saved "+a.name)}
+ catch(e){await writer.abort().catch(()=>{});throw e}finally{progress.remove()}
 }
 let autoMediaBusy=false;
 const thumbCache=new Map();
@@ -1033,6 +1133,7 @@ function observeChatMedia(){
    const tile=e.target;if(!e.isIntersecting||autoMediaBusy||mediaLoading||!tile.isConnected)continue;
    autoMediaObserver.unobserve(tile);
    const id=tile.dataset.mediaId,a=findAttachment(id);if(!a||!a.mime?.startsWith("image/"))continue;
+   if(a.size>LARGE_PREVIEW){tile.dataset.originalReady="manual";continue}
    const session=cloud,label=tile.querySelector(".inline-media-status");if(!label)continue;
    autoMediaBusy=true;
    if(!tile.querySelector("img"))label.textContent="Loading preview…";
@@ -1054,8 +1155,8 @@ function observeChatMedia(){
   autoMediaObserver.observe(tile);
  });
 }
-async function playInline(tile){if(!tile)return;let a=findAttachment(tile.dataset.mediaId),label=tile.querySelector(".inline-media-status");if(!a)return;if(tile.querySelector("video"))return;label.textContent="Loading video…";try{await loadMediaBlob(a);if(!tile.isConnected)return;let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";v.src=mediaCache.get(a.id).url;if(safeThumb(a))v.poster=safeThumb(a);v.onerror=()=>label.textContent="This device cannot play this video format.";tile.querySelector(".media-tile")?.replaceWith(v);label.textContent="";v.play()?.catch(()=>{});if(supportsV10()){const b=document.createElement("button");b.className="button small";b.textContent="Video feedback";b.onclick=()=>videoFeedback(a.id,v.currentTime);tile.append(b)}}catch(e){if(tile.isConnected)label.textContent="Could not load. Tap to retry."}}
-async function viewMedia(id){let a=findAttachment(id);if(a?.mime==="application/octet-stream")return downloadMedia(id);if(!a||!MEDIA_TYPES.includes(a.mime))throw Error("Attachment not found.");modal(titlebar(a.name)+'<div class="callout" id="media-loading">Loading attachment…</div>',true);let marker=$("#media-loading");try{let blob=await loadMediaBlob(a);if(!marker?.isConnected)return;mediaPreviewURL=URL.createObjectURL(blob);marker.replaceChildren();marker.className="media-viewer";const el=document.createElement(a.mime.startsWith("image/")?"img":"video");el.src=mediaPreviewURL;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;el.preload="metadata"}else el.alt=a.name;el.onerror=()=>{if(marker.isConnected)marker.textContent="This device cannot display this media format."};marker.append(el);if(supportsV08()){const dl=document.createElement("button");dl.className="button";dl.dataset.act="media-download";dl.dataset.val=a.id;dl.textContent="Download original";marker.append(dl);if(supportsV09()&&a.mime.startsWith("image/")){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="annotation-open";ab.dataset.val=a.id;ab.textContent="Annotate image";marker.append(ab)}}}catch(e){if(marker?.isConnected)marker.textContent=e.message}}
+async function playInline(tile){if(!tile)return;let a=findAttachment(tile.dataset.mediaId),label=tile.querySelector(".inline-media-status");if(!a)return;if(tile.querySelector("video"))return;label.textContent="Loading video…";try{if(a.size<=LARGE_PREVIEW)await loadMediaBlob(a);if(!tile.isConnected)return;let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";v.src=a.size>LARGE_PREVIEW?mediaURL(a):mediaCache.get(a.id).url;if(safeThumb(a))v.poster=safeThumb(a);v.onerror=()=>label.textContent="This device cannot play this video format.";tile.querySelector(".media-tile")?.replaceWith(v);label.textContent="";v.play()?.catch(()=>{});if(supportsV10()){const b=document.createElement("button");b.className="button small";b.textContent="Video feedback";b.onclick=()=>videoFeedback(a.id,v.currentTime);tile.append(b)}}catch(e){if(tile.isConnected)label.textContent="Could not load. Tap to retry."}}
+async function viewMedia(id){let a=findAttachment(id);if(a?.mime==="application/octet-stream")return downloadMedia(id);if(!a||!MEDIA_TYPES.includes(a.mime))throw Error("Attachment not found.");modal(titlebar(a.name)+'<div class="callout" id="media-loading">Loading attachment…</div>',true);let marker=$("#media-loading");try{const large=a.size>LARGE_PREVIEW;let blob=large?null:await loadMediaBlob(a);if(!marker?.isConnected)return;if(blob)mediaPreviewURL=URL.createObjectURL(blob);marker.replaceChildren();marker.className="media-viewer";const el=document.createElement(a.mime.startsWith("image/")?"img":"video");el.src=large?mediaURL(a):mediaPreviewURL;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;el.preload="metadata"}else el.alt=a.name;el.onerror=()=>{if(marker.isConnected)marker.textContent="This device cannot display this media format."};marker.append(el);if(supportsV08()){const dl=document.createElement("button");dl.className="button";dl.dataset.act="media-download";dl.dataset.val=a.id;dl.textContent="Download original";marker.append(dl);if(supportsV09()&&a.mime.startsWith("image/")&&a.size<=LARGE_PREVIEW){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="annotation-open";ab.dataset.val=a.id;ab.textContent="Annotate image";marker.append(ab)}}}catch(e){if(marker?.isConnected)marker.textContent=e.message}}
 function queriesHome(){if(!supportsV06())return '<div class="section-head"><h2>Queries</h2></div><div class="blank">Update the Google backend to enable task queries and attachments.</div>';let pending=queries.filter(q=>q.status==="Pending").length,list=queries.filter(q=>queryFilter==="All"||q.status===queryFilter);return '<div class="section-head between"><div><h2>Queries</h2><p class="sub">'+pending+' pending · Questions about assigned work</p></div><button class="button primary small" data-act="query-new">'+icon("plus")+' New query</button></div><div class="tabs query-tabs">'+["Pending","Resolved","All"].map(x=>'<button class="chip '+(x===queryFilter?"active":"")+'" data-act="query-filter" data-val="'+x+'">'+x+'</button>').join("")+'</div><div class="query-list">'+(list.length?list.map(q=>'<button class="query-card" data-act="query-open" data-val="'+esc(q.id)+'"><div><b>'+esc(q.task_title)+'</b><small>'+esc(q.author)+(q.brand?" · "+esc(q.brand):"")+'</small><p>'+esc(q.body||q.attachment?.name||"Attachment")+'</p></div><span class="query-status">'+esc(q.status)+'</span></button>').join(""):'<div class="blank">No '+(queryFilter==="All"?"":queryFilter.toLowerCase()+" ")+'queries</div>')+'</div>'}
 function queryTasks(){return taskOrder(tasks.filter(t=>canUpdate(t)))}
 function queryTaskOptions(list){return list.length?'<option value="">Choose a task</option>'+list.map(t=>'<option value="'+esc(t.id)+'">'+esc((t.brand?t.brand+" · ":"")+t.title+" · "+statusLabel(t.status))+'</option>').join(""):'<option value="">No tasks available</option>'}
@@ -1223,7 +1324,7 @@ document.addEventListener("input",e=>{
  if(e.target.id==="chat-search-input"){const node=$("#chat-search-results");if(node)updateHTML(node,searchResults(e.target.value,e.target.dataset.starred==="yes",e.target.dataset.current==="yes"));return}
  if(e.target.matches("#chat-form textarea[name=body]")){typingActivity();const menu=$(".mention-menu"),pre=e.target.value.slice(0,e.target.selectionStart??e.target.value.length),mt=pre.match(/@([^\s@]*)$/);if(!menu)return;let names=groupFor(chatWith)?.members||(chatWith==="Team"?employees.map(x=>x.name):[chatWith]);names=mt?names.filter(x=>x!==me()&&x.toLowerCase().includes(mt[1].toLowerCase())).slice(0,6):[];menu.hidden=!names.length;menu.innerHTML=names.map(n=>'<button type="button" data-act="mention-insert" data-val="'+esc(n)+'">'+avatar(n,"mini")+' @'+esc(n)+'</button>').join("")}
 });
-async function downloadMedia(id){const a=findAttachment(id);if(!a)throw Error("Attachment unavailable");const blob=await loadMediaBlob(a);if(window.nativeDownload){let result=await window.nativeDownload(a.name,bytes64(new Uint8Array(await blob.arrayBuffer())));if(result)toast("Saved "+a.name);return}let url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=a.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+async function downloadMedia(id){const a=findAttachment(id);if(!a)throw Error("Attachment unavailable");if(a.size>LARGE_PREVIEW)return saveLargeMedia(a);const blob=await loadMediaBlob(a);if(window.nativeDownload){let result=await window.nativeDownload(a.name,bytes64(new Uint8Array(await blob.arrayBuffer())));if(result)toast("Saved "+a.name);return}let url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=a.name;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 function recurringFor(key){
  if(!supportsV08())return [];
  const date=new Date(key+"T12:00:00"),weekday=date.getDay(),nth=Math.ceil(date.getDate()/7);
@@ -1343,8 +1444,8 @@ document.addEventListener("change",e=>{
 });
 document.addEventListener("submit",async e=>{const f=e.target;if(!["v10-brand-form","v10-schedule-form","v10-video-form"].includes(f.id))return;e.preventDefault();const btn=f.querySelector('button:not([type="button"])');if(btn)btn.disabled=true;try{const fd=new FormData(f);if(f.id==="v10-brand-form"){const colors=String(fd.get("colors")).split(/[\s,]+/).filter(Boolean).map(x=>x.toUpperCase());if(colors.some(x=>!/^#[0-9A-F]{6}$/.test(x)))throw Error("Use six-digit HEX codes, e.g. #49B4AD");const old=brands.find(b=>b.id===f.dataset.id),files=[...f.elements.logos.files],remove_ids=fd.getAll("remove_logo"),logo_ids=[];if((old?.logos||[]).filter(a=>!remove_ids.includes(a.id)).length+files.length>4)throw Error("Maximum four logos per brand");for(const file of files){if(!fileMime(file).startsWith("image/"))throw Error("Select image logos");logo_ids.push(await uploadMedia(f,file))}await v10Write({action:"brand",op:"save",id:f.dataset.id,name:String(fd.get("name")),colors,logo_ids,remove_ids,...await fieldData(f)});brandLibrary();observeChatMedia()}else if(f.id==="v10-schedule-form"){await v10Write({action:"schedule",op:"save",id:f.dataset.id,recipient:String(fd.get("recipient")),body:String(fd.get("body")),at:new Date(String(fd.get("at"))).toISOString()});scheduleList()}else{const v=$("#v10-video");await v10Write({action:"videoFeedback",op:"add",id:uid(),media:f.dataset.media,seconds:v.currentTime,body:String(fd.get("body"))});f.reset();await loadVideoFeedback(f.dataset.media)}}catch(err){toast(err.message)}finally{if(btn?.isConnected)btn.disabled=false}});
 async function recordVoice(){if(!supportsV10())return toast("Update backend first");if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return toast("Microphone recording is unavailable on this device. Attach an audio file instead.");const session=cloud,stream=await navigator.mediaDevices.getUserMedia({audio:true});const r=new MediaRecorder(stream),parts=[];r.ondataavailable=e=>{if(e.data.size)parts.push(e.data)};r.onstop=()=>{stream.getTracks().forEach(t=>t.stop());if(cloud!==session||!parts.length)return;const mime=r.mimeType.split(";")[0],ext=mime.includes("mp4")?"m4a":mime.includes("ogg")?"ogg":"webm";const f=$("#chat-form");if(f){try{showBatchDraft(f,[new File(parts,"Voice-"+Date.now()+"."+ext,{type:mime})],"media")}catch(e){toast(e.message)}}};r.start();const b=$('[data-act="voice-record"]');b.textContent="■";b.dataset.act="voice-stop";const stop=()=>{if(r.state!=="inactive")r.stop();b.textContent="🎙";b.dataset.act="voice-record";b.onclick=null};b.onclick=stop;setTimeout(stop,120000);toast("Recording… tap stop to preview")}
-async function playVoice(id){const a=findAttachment(id);if(!a)return;modal(titlebar("Voice message")+'<div id="voice-player">Loading…</div>',true);const marker=$("#voice-player");const blob=await loadMediaBlob(a);if(!marker.isConnected)return;mediaPreviewURL=URL.createObjectURL(blob);let audio=document.createElement("audio");audio.controls=true;audio.src=mediaPreviewURL;marker.replaceChildren(audio);const rate=document.createElement("select");for(const n of [1,1.5,2])rate.add(new Option(n+"x",n));rate.onchange=()=>audio.playbackRate=Number(rate.value);marker.append(rate)}
-async function videoFeedback(id,seconds){const a=findAttachment(id);if(!a)return;modal(titlebar("Video feedback")+'<video id="v10-video" controls playsinline style="width:100%"></video><form id="v10-video-form" data-media="'+esc(id)+'"><input name="body" required maxlength="1000" placeholder="Comment at the current time"><button class="button primary">Add feedback</button></form><div id="video-feedback-rows"></div>');const v=$("#v10-video");const blob=await loadMediaBlob(a);if(!v.isConnected)return;mediaPreviewURL=URL.createObjectURL(blob);v.src=mediaPreviewURL;v.onloadedmetadata=()=>v.currentTime=seconds||0;await loadVideoFeedback(id)}
+async function playVoice(id){const a=findAttachment(id);if(!a)return;modal(titlebar("Voice message")+'<div id="voice-player">Loading…</div>',true);const marker=$("#voice-player");const blob=a.size>LARGE_PREVIEW?null:await loadMediaBlob(a);if(!marker.isConnected)return;if(blob)mediaPreviewURL=URL.createObjectURL(blob);let audio=document.createElement("audio");audio.controls=true;audio.src=blob?mediaPreviewURL:mediaURL(a);marker.replaceChildren(audio);const rate=document.createElement("select");for(const n of [1,1.5,2])rate.add(new Option(n+"x",n));rate.onchange=()=>audio.playbackRate=Number(rate.value);marker.append(rate)}
+async function videoFeedback(id,seconds){const a=findAttachment(id);if(!a)return;modal(titlebar("Video feedback")+'<video id="v10-video" controls playsinline style="width:100%"></video><form id="v10-video-form" data-media="'+esc(id)+'"><input name="body" required maxlength="1000" placeholder="Comment at the current time"><button class="button primary">Add feedback</button></form><div id="video-feedback-rows"></div>');const v=$("#v10-video");const blob=a.size>LARGE_PREVIEW?null:await loadMediaBlob(a);if(!v.isConnected)return;if(blob)mediaPreviewURL=URL.createObjectURL(blob);v.src=blob?mediaPreviewURL:mediaURL(a);v.onloadedmetadata=()=>v.currentTime=seconds||0;await loadVideoFeedback(id)}
 async function loadVideoFeedback(id){const result=await googleCall({action:"videoFeedback",op:"list",media:id}),el=$("#video-feedback-rows");if(el)el.innerHTML=result.rows.map(r=>'<div class="comment"><button class="button small" data-act="video-jump" data-val="'+r.seconds+'">'+Math.floor(r.seconds/60)+":"+String(Math.floor(r.seconds%60)).padStart(2,"0")+'</button> '+esc(r.author)+' · '+esc(r.body)+(r.resolved?' · Resolved':'')+((isAdmin()||r.author===me())?'<button class="button small" data-act="video-resolve" data-media="'+esc(id)+'" data-val="'+esc(r.id)+'" data-resolved="'+(r.resolved?"no":"yes")+'">'+(r.resolved?"Reopen":"Resolve")+'</button>':"")+'</div>').join("")}
 
 (async()=>{try{let raw=window.nativeLoad?await window.nativeLoad():localStorage.getItem("skool-workspace-v3");if(raw){let data=JSON.parse(raw);if(data.version!==3)throw Error("Wrong workspace version");state={...clean(),...data,roster:Array.isArray(data.roster)?data.roster:[],profiles:data.profiles||{},prefs:{...clean().prefs,...data.prefs},cloud:{...clean().cloud,...data.cloud}};state.accounts=Array.isArray(data.accounts)?data.accounts:[];state.tasks=state.tasks.map(t=>({...t,priority:priorityOf(t).name}))}}catch(e){toast("Saved data could not be loaded.")}applyPrefs();try{if(window.nativeWorkspaceConfig){let raw=await window.nativeWorkspaceConfig();if(raw){let info=JSON.parse(raw);validateProject(info.url,info.key||"");embeddedWorkspace=info}}}catch{} localData();if(await restoreCloud())return;memberLoginPage();})();
@@ -1524,8 +1625,14 @@ function brandGuide(b){
 async function assetPreview(b,id){
  const el=b.closest(".brand-asset")?.querySelector(".cpPreview")||b.parentNode.querySelector(".cpPreview"),a=findAttachment(id)
  if(el.childNodes.length){el.replaceChildren();return}
- const f=brands.flatMap(x=>x.fields||[]).find(f=>f.asset?.id===id),blob=await loadMediaBlob(a)
- const tag={Image:"img",Audio:"audio",Video:"video",PDF:"iframe"}[f.type]
+ const f=brands.flatMap(x=>x.fields||[]).find(f=>f.asset?.id===id);
+ if(a.size>LARGE_PREVIEW){
+  const tag={Image:"img",Audio:"audio",Video:"video"}[f?.type];
+  if(!tag||a.mime==="application/octet-stream"){el.textContent="Large attachment — download to open this file.";return}
+  const node=document.createElement(tag);node.controls=true;node.src=mediaURL(a);el.append(node);return;
+ }
+ const blob=await loadMediaBlob(a)
+ const tag={Image:"img",Audio:"audio",Video:"video",PDF:"iframe"}[f?.type||"Image"]
  if(!tag){
   if(/\.(txt|csv|md)$/i.test(a.name))el.textContent=await blob.slice(0,100000).text()
   else el.textContent=a.name+" · "+Math.ceil(a.size/1024)+" KB · Download to open this file."
