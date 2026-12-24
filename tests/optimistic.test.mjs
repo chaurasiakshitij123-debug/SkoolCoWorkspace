@@ -229,3 +229,36 @@ test("streamed ZIP emits valid descriptors and central directory without bufferi
  assert.equal(zip.readUInt32LE(offset+16),0x55bc801d);assert.equal(zip.readUInt32LE(offset+24),3);
  assert.ok(zip.includes(Buffer.from("1-clip.mp4")));
 });
+
+test("approval notifications are private to requester and reviewers, not coassignees",()=>{
+ const seen=new Map(),notices=[];let name="Creator",admin=false;
+ const c=vm.createContext({cloud:{username:"creator"},me:()=>name,isAdmin:()=>admin,supportsV09:()=>true,localStorage:{getItem:k=>seen.get(k),setItem:(k,v)=>seen.set(k,v)},notify:(...x)=>notices.push(x),toast:()=>{},state:{prefs:{notifications:true}}});
+ vm.runInContext(slice("function approvalChanged(","function taskWorkflowHTML("),c);
+ const pending={id:"task",title:"Review",created_by:"Creator",assignees:["Creator","Colleague"],approval:{status:"Pending",by:"Creator",event_id:"submit"}};
+ const decided={...pending,status:"Done",approval:{...pending.approval,status:"Approved",decided_by:"Reviewer",event_id:"approve"}};
+ c.approvalNotifications([], [pending]);c.approvalNotifications([], [pending]);
+ assert.deepEqual(notices.map(x=>x[0]),["Approval request sent"]);
+ assert.equal(c.approvalChanged(pending.approval,decided.approval),true);
+ c.approvalNotifications([pending],[decided]);assert.equal(notices.at(-1)[0],"Work approved");
+ name="Colleague";c.cloud.username="colleague";c.approvalNotifications([], [pending]);c.approvalNotifications([pending],[decided]);assert.equal(notices.length,2);
+ name="Reviewer";c.cloud.username="reviewer";admin=true;c.approvalNotifications([], [pending]);c.approvalNotifications([pending],[decided]);assert.equal(notices.length,3);assert.equal(notices.at(-1)[0],"New approval request");
+});
+test("birthdays are annual, valid month/day only and notified once per account per IST day",()=>{
+ const notices=[],seen=new Set();const c=vm.createContext({campus:{birthdays:[{name:"Teammate",day:"02-29"},{name:"Former",day:"02-28"}]},employees:[{name:"Teammate"}],cloud:{username:"viewer"},supportsV10:()=>true,state:{prefs:{notifications:true}},me:()=>"Viewer",onceNotice:k=>{if(seen.has(k))return false;seen.add(k);return true},notify:(...x)=>notices.push(x),started:false,activeModal:false,istDay:()=>"2027-02-28",esc:x=>x});
+ vm.runInContext(slice("function birthdayDate(","function invoicePage("),c);
+ assert.equal(c.birthdayDate("02-29",2027),"2027-02-28");assert.equal(c.birthdayDate("02-29",2028),"2028-02-29");assert.equal(c.birthdayDate("04-31",2027),"");assert.equal(c.birthdayDate("1999-03-25",2027),"");
+ c.checkBirthdays();c.checkBirthdays();assert.equal(notices.length,1);assert.match(notices[0][1],/Teammate/);assert.equal(notices[0][2].date,"2027-02-28");assert.match(c.birthdayBadge("Teammate"),/🎂/);
+ c.checkBirthdays("2028-02-29");assert.equal(notices.length,2);
+});
+test("links use native safe anchors, no async popup bridge",()=>{
+ const c=vm.createContext({URL,esc:x=>String(x).replace(/&/g,"&amp;").replace(/"/g,"&quot;"),webChatTarget:()=>""});
+ vm.runInContext(slice("function externalURL(","function messageText("),c);
+ assert.match(c.externalLinkHTML("https://example.com/?x=1&y=2","link","Open"),/href="https:\/\/example.com\/\?x=1&amp;y=2" target="_blank" rel="noopener noreferrer"/);
+ assert.equal(c.externalLinkHTML("javascript:alert(1)","link","Invalid"),"Invalid");
+});
+test("uncached file download requests original bytes in the initial click without loading blob",async()=>{
+ let clicked=false,called=false;const link={click(){clicked=true},remove(){}};
+ const c=vm.createContext({findAttachment:()=>({id:"asset",name:"original.png",size:123}),mediaCache:new Map(),LARGE_PREVIEW:32*1024*1024,mediaURL:(a,d)=>"/api/workspace?media="+a.id+(d?"&download=1":""),document:{createElement:()=>link,body:{append(){}}},toast:()=>{},saveLargeMedia:()=>{called=true}});
+ vm.runInContext(slice("async function downloadMedia(","function recurringFor("),c);
+ const result=c.downloadMedia("asset");assert.ok(clicked);assert.equal(link.href,"/api/workspace?media=asset&download=1");assert.equal(link.download,"original.png");assert.equal(called,false);await result;
+});
