@@ -160,3 +160,46 @@ test("confirmed query result updates locally without waiting on a second sync",a
  vm.runInContext(slice("async function writeAndReconcile(","const dateKey="),c);
  await c.sendQuery({op:"create",id:"q"});assert.equal(calls,1);assert.equal(pulls,0);assert.equal(scheduled,1);assert.equal(c.queries[0].id,"q");assert.equal(c.activeWrites,0);
 });
+
+test("composer sends on Enter, keeps Shift+Enter and IME text intact",()=>{
+ let sends=0,prevented=0;
+ const c=vm.createContext({});
+ vm.runInContext(slice("function composerKeydown(","document.addEventListener(\"keydown\",composerKeydown)"),c);
+ const target={matches:()=>true,form:{requestSubmit:()=>sends++}};
+ const event={target,key:"Enter",preventDefault:()=>prevented++};
+ c.composerKeydown({...event,shiftKey:true});c.composerKeydown({...event,isComposing:true});
+ assert.equal(sends,0);assert.equal(prevented,0);
+ c.composerKeydown(event);assert.equal(sends,1);assert.equal(prevented,1);
+ c.composerKeydown({...event,repeat:true});assert.equal(sends,1);
+ assert.match(source,/<textarea name="body" rows="1"/);
+});
+test("cloud warnings require a sustained failure and are rate limited",()=>{
+ let now=1000000,toasts=0;
+ const c=vm.createContext({Date:{now:()=>now},cloudHealthy:true,started:false,activeModal:false,toast:()=>toasts++,console:{debug(){}}});
+ vm.runInContext(slice("let syncFailureCount=","const fastLocks="),c);
+ c.syncFailed(Error());now+=8000;c.syncSucceeded();c.syncFailed(Error());assert.equal(toasts,0);
+ now+=8000;c.syncFailed(Error());now+=8000;c.syncFailed(Error());assert.equal(toasts,1);
+ c.syncSucceeded();now+=1000;c.syncFailed(Error());now+=8000;c.syncFailed(Error());now+=8000;c.syncFailed(Error());assert.equal(toasts,1);
+ now+=120000;c.syncFailed(Error());assert.equal(toasts,2);
+});
+test("assigned members can work on a shared admin task without managing it",()=>{
+ const c=vm.createContext({me:()=>"Member",isAdmin:()=>false,member:n=>({role:n==="Admin"?"Admin":"Member"})});
+ vm.runInContext(slice("function canManage(","function taskDetail("),c);
+ assert.equal(c.canUpdate({assignees:["Admin","Member"]}),true);
+ assert.equal(c.canManage({assignees:["Admin","Member"]}),false);
+ assert.equal(c.canUpdate({assignees:["Admin"]}),false);
+});
+test("visible images replace thumbnail with original bytes even if thumbnail is already shown",async()=>{
+ let callback,observed=0,loaded=0;
+ const img={getAttribute:()=>"data:image/jpeg;base64,old"};
+ const label={textContent:""};
+ const tile={dataset:{mediaId:"one"},isConnected:true,querySelector:s=>s===".inline-media-status"?label:s.includes("img")?img:null};
+ const cache=new Map();
+ const c=vm.createContext({document:{hidden:false,querySelectorAll:()=>[tile]},IntersectionObserver:class{constructor(cb){callback=cb}observe(){observed++}unobserve(){}disconnect(){}},autoMediaObserver:null,autoMediaBusy:false,mediaLoading:false,cloud:{},mediaCache:cache,findAttachment:()=>({id:"one",mime:"image/png",name:"photo.png"}),loadMediaBlob:async()=>{loaded++;cache.set("one",{url:"blob:original"})},setTimeout(){}});
+ vm.runInContext(slice("function observeChatMedia(","async function playInline("),c);
+ c.observeChatMedia();assert.equal(observed,1);
+ callback([{target:tile,isIntersecting:true}]);
+ await new Promise(r=>setImmediate(r));
+ assert.equal(loaded,1);assert.equal(img.src,"blob:original");assert.equal(tile.dataset.originalReady,"yes");
+ c.observeChatMedia();assert.equal(observed,1);
+});
