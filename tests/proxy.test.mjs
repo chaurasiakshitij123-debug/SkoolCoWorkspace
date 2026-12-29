@@ -353,3 +353,73 @@ test("complete 1 GiB upload protocol can commit and attach every part without a 
  const finish=await media({op:"finish"});assert.equal(finish.ok,true,finish.error);assert.equal(finish.attachment.size,size);assert.equal(store.files.size,512);
  assert.equal((await call(store,b,{action:"mutate",table:"messages",method:"POST",row:{id:randomUUID(),recipient:"Palak",body:"Large attachment",attachment_id:id}})).ok,true);
 });
+
+test("document chunks survive repeated workspace conflicts without another storage upload",async()=>{
+ const store=new MemoryStore(),b=await login(store,"kshitij"),a=await login(store,"palak"),id=randomUUID(),bytes=Buffer.alloc(1500000,47);
+ const media=p=>call(store,b,{action:"media",id,...p});
+ const start=await media({op:"begin",name:"client-document.pdf",mime:"application/octet-stream",size:bytes.length});
+ assert.equal(start.chunkSize,2*1024*1024);
+ let writes=0,conflicts=6;
+ const upload=store.upload.bind(store),commit=store.commit.bind(store);
+ store.upload=async(key,data)=>{writes++;await upload(key,data)};
+ store.commit=async p=>{if(p.p_changes.some(x=>x.collection==="media")&&conflicts>0){conflicts--;store.data.version++;return false}return commit(p)};
+ const chunk={op:"chunkBatch",parts:[{index:0,data:bytes.toString("base64")}]};
+ const result=await media(chunk);assert.equal(result.ok,true,result.error);
+ assert.equal(conflicts,0);assert.equal(writes,1);assert.equal(store.files.size,1);
+ assert.equal((await media(chunk)).ok,true);assert.equal(writes,1);
+ assert.equal((await media({op:"finish"})).ok,true);
+ assert.equal((await call(store,b,{action:"mutate",table:"messages",method:"POST",row:{id:randomUUID(),recipient:"Palak",body:"Document",attachment_id:id}})).ok,true);
+ const response=await mediaGet(new Request("https://skool-test.vercel.app/api/workspace?media="+id+"&download=1",{headers:{cookie:"__Host-skool-session="+a}}),{store,config:{secret}});
+ assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes);
+});
+test("staged upload is cleaned up if another request wins the same chunk",async()=>{
+ const store=new MemoryStore(),b=await login(store,"kshitij"),id=randomUUID(),bytes=Buffer.from("PDF bytes");
+ const media=p=>call(store,b,{action:"media",id,...p});
+ await media({op:"begin",name:"work.pdf",mime:"application/octet-stream",size:bytes.length});
+ const commit=store.commit.bind(store),winner=randomUUID();let conflict=true;
+ store.commit=async p=>{
+  if(conflict&&p.p_changes.some(x=>x.collection==="media")){conflict=false;store.files.set(winner,bytes);store.data.records.media[0].chunks[0]=winner;store.data.version++;return false}
+  return commit(p);
+ };
+ assert.equal((await media({op:"chunk",index:0,data:bytes.toString("base64")})).ok,true);
+ assert.deepEqual([...store.files.keys()],[winner]);assert.equal(store.data.records.media[0].chunks[0],winner);
+});
+test("an uncertain commit never deletes a potentially committed document",async()=>{
+ const store=new MemoryStore(),b=await login(store,"kshitij"),id=randomUUID(),bytes=Buffer.from("document");
+ const media=p=>call(store,b,{action:"media",id,...p});await media({op:"begin",name:"file.docx",mime:"application/octet-stream",size:bytes.length});
+ const commit=store.commit.bind(store);
+ store.commit=async p=>{await commit(p);throw Error("connection lost after commit")};
+ await assert.rejects(media({op:"chunk",index:0,data:bytes.toString("base64")}),/connection lost/);
+ assert.equal(store.files.size,1);assert.ok(store.files.has(store.data.records.media[0].chunks[0]));
+ store.commit=commit;assert.equal((await media({op:"finish"})).ok,true);
+});
+test("calendar events and meetings store exact time in 24-hour format",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij");
+ const base={action:"calendar",op:"create",start:"2026-12-29",end:"2026-12-29",title:"Review"};
+ const event=await call(store,b,{...base,id:randomUUID(),kind:"event",assigned:"Kshitij",time:"00:05"});assert.equal(event.entry.time,"00:05");
+ const meeting=await call(store,a,{...base,id:randomUUID(),kind:"meeting",time:"13:47"});assert.equal(meeting.entry.time,"13:47");
+ const invalid=await call(store,a,{...base,id:randomUUID(),kind:"meeting",time:"25:00"});assert.equal(invalid.ok,false);
+});
+test("image and timestamped video feedback is private, idempotent and preserves the original upload",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),c=await login(store,"samarth");
+ const send=(token,row)=>call(store,token,{action:"mutate",table:"messages",method:"POST",row});
+ for(const [mime,name,bytes,seconds] of [["image/png","design.png",Buffer.from([137,80,78,71,1,2,3,4]),0],["video/mp4","reel.mp4",Buffer.from("0000ftyp0000"),12.34]]){
+  const media=randomUUID(),msg=randomUUID();
+  assert.equal((await call(store,b,{action:"media",op:"begin",id:media,name,mime,size:bytes.length})).ok,true);
+  assert.equal((await call(store,b,{action:"media",op:"chunk",id:media,index:0,data:bytes.toString("base64")})).ok,true);
+  assert.equal((await call(store,b,{action:"media",op:"finish",id:media})).ok,true);
+  assert.equal((await send(b,{id:msg,recipient:"Palak",body:"Review",attachment_id:media})).ok,true);
+  const mark={kind:"rectangle",color:"#2dd4bf",points:[[.1,.2],[.7,.8]],seconds,comment:"Move this"};
+  const row={id:randomUUID(),recipient:"Kshitij",body:"Feedback on "+name,reply_id:msg,feedback:{attachment_id:media,marks:[mark],attachment:{name:"forged"}}};
+  assert.equal((await send(c,{...row,id:randomUUID()})).code,"forbidden");
+  assert.equal((await send(a,{...row,id:randomUUID(),recipient:"Samarth"})).code,"forbidden");
+  assert.equal((await send(a,{...row,id:randomUUID(),feedback:{attachment_id:media,marks:[{...mark,points:[[2,0],[0,0]]}]}})).ok,false);
+  const result=await send(a,row);assert.equal(result.ok,true,result.error);assert.equal(result.message.feedback.attachment.name,name);assert.deepEqual(result.message.feedback.marks,[mark]);
+  assert.equal((await send(a,row)).ok,true);assert.equal(store.data.records.messages.filter(m=>m.id===row.id).length,1);
+  assert.equal((await send(a,{...row,feedback:{attachment_id:media,marks:[{...mark,comment:"Different"}]}})).ok,false);
+  const sync=await call(store,b,{action:"sync",clientVersion:8,featureVersion:10});assert.deepEqual(sync.messages.find(m=>m.id===row.id).feedback.marks,[mark]);
+  const stranger=await call(store,c,{action:"sync",clientVersion:8,featureVersion:10});assert.equal(stranger.messages.some(m=>m.id===row.id),false);
+  assert.equal((await call(store,b,{action:"media",op:"get",id:media,index:0})).data,bytes.toString("base64"));
+  assert.equal((await call(store,c,{action:"media",op:"get",id:media,index:0})).code,"forbidden");
+ }
+});

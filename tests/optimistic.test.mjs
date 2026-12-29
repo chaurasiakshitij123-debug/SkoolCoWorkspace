@@ -262,3 +262,47 @@ test("uncached file download requests original bytes in the initial click withou
  vm.runInContext(slice("async function downloadMedia(","function recurringFor("),c);
  const result=c.downloadMedia("asset");assert.ok(clicked);assert.equal(link.href,"/api/workspace?media=asset&download=1");assert.equal(link.download,"original.png");assert.equal(called,false);await result;
 });
+
+test("clock picker maps AM/PM, noon, midnight and arbitrary minutes without changing stored format",()=>{
+ const c=vm.createContext({});
+ vm.runInContext(slice("function clockParts(","function enhanceCampusControls("),c);
+ assert.equal(c.clock24(12,0,"AM"),"00:00");assert.equal(c.clock24(12,0,"PM"),"12:00");
+ assert.equal(c.clock24(1,47,"PM"),"13:47");assert.equal(c.clock24(0,0,"PM"),"");assert.equal(c.clock24(7,60,"AM"),"");
+ assert.equal(c.formatClock12("00:05"),"12:05 AM");assert.equal(c.formatClock12("23:59"),"11:59 PM");
+ assert.equal(c.controlLabel({type:"time",value:"13:47"}),"1:47 PM");
+ const html=c.clockPickerHTML("13:47");assert.match(html,/data-clock-period="PM" aria-pressed="true"/);assert.match(html,/data-clock-hour="1" aria-pressed="true"/);assert.match(html,/data-clock-minute="47" aria-pressed="true"/);
+});
+test("busy upload automatically retries while suppressing overlapping local polling",async()=>{
+ const waits=[],session={url:"workspace",token:"test"};let calls=0;
+ const c=vm.createContext({cloud:session,activeWrites:0,googleRequest:async()=>{calls++;assert.equal(c.activeWrites,1);if(calls<6)throw Object.assign(Error("busy"),{code:"busy"});return {ok:true}},setTimeout:(fn,ms)=>{waits.push(ms);fn()}});
+ vm.runInContext(slice("async function capturedMedia(","function renderBatchProgress("),c);
+ assert.equal((await c.capturedMedia(session,{op:"chunk",id:"test"})).ok,true);assert.equal(calls,6);assert.equal(waits.length,5);assert.equal(c.activeWrites,0);
+});
+
+test("clock wheel clicks, scrolling and exact-minute apply preserve 24-hour values",()=>{
+ const readout={textContent:""},wheels=["hour","minute","period"].map(wheel=>({dataset:{wheel},scrollTop:0,children:[]}));
+ const pop={innerHTML:"",querySelector:s=>s===".clock-picker-readout"?readout:null,querySelectorAll:s=>s==="[data-wheel]"?wheels:[]};
+ let committed=null;
+ const c=vm.createContext({pop,icon:()=>"",addDays:()=>"2026-12-29",toast:()=>{},commit:v=>{committed=v}});
+ vm.runInContext(slice("function clockParts(","function enhanceCampusControls("),c);
+ vm.runInContext("let campusPicker={pop,el:{type:'time',required:true},year:2026,month:11,time:'13:47'};function commitCampusControl(v){commit(v)}",c);
+ vm.runInContext(slice("function renderCampusCalendar(","if(typeof MutationObserver"),c);
+ c.renderCampusCalendar();assert.equal(wheels[1].scrollTop,47*42);
+ const click=dataset=>pop.onclick({target:{closest:()=>({dataset,hasAttribute:n=>Object.keys(dataset).some(k=>n==="data-"+k.replace(/[A-Z]/g,x=>"-"+x.toLowerCase()))})}});
+ click({clockHour:"12"});click({clockPeriod:"AM"});click({clockMinute:"55"});
+ assert.equal(readout.textContent,"12:55 AM");assert.equal(wheels[1].scrollTop,55*42);
+ wheels[1].scrollTop=59*42;wheels[1].onscroll();assert.equal(readout.textContent,"12:59 AM");
+ click({cal:"apply"});assert.equal(committed,"00:59");
+});
+test("read messages remove only their specific notifications and desktop popups",()=>{
+ const removed=[],closed=[],notes=[{id:"n1",route:{type:"chat",messageId:"m1"}},{id:"n2",route:{type:"chat",messageId:"m2"}},{id:"n3",route:{type:"task",id:"m1"}}];
+ const c=vm.createContext({notifications:notes,cloud:{},toastBox:{children:["m1","m2"].map(id=>({dataset:{messageId:id},remove:()=>removed.push(id)}))},window:{nativeDismissNotification:id=>closed.push(id)},refreshNotificationBadge:()=>{},$:()=>null,updateHTML:()=>{}});
+ vm.runInContext(slice("function pruneReadMessageNotifications(","\n"),c);
+ c.pruneReadMessageNotifications(["m1"]);assert.deepEqual([...c.notifications].map(n=>n.id),["n2","n3"]);assert.deepEqual(removed,["m1"]);assert.deepEqual(closed,["m1"]);
+});
+test("annotation rendering uses safe colors, rectangle and video timestamps",()=>{
+ const c=vm.createContext({});vm.runInContext(slice("function annotationSVG(","function redrawAnnotations("),c);vm.runInContext(slice("function feedbackTime(","async function openMediaFeedback("),c);
+ assert.match(c.annotationSVG({kind:"rectangle",points:[[.1,.2],[.5,.6]],color:"#2dd4bf"}),/<rect[^>]*stroke="#2dd4bf"/);
+ assert.match(c.annotationSVG({kind:"note",points:[[.5,.5]],color:'" onclick="bad'}),/fill="#ff783f"/);
+ assert.equal(c.feedbackTime(125.3),"2:05");
+});

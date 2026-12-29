@@ -56,7 +56,7 @@ const meanProgress=all=>all.length?Math.round(all.reduce((sum,t)=>sum+taskPercen
 const status=t=>'<span class="task-state"><span class="status" data-s="'+esc(t.status)+'">'+esc(statusLabel(t.status))+' · '+taskPercent(t)+'%</span><progress class="task-percent" aria-label="Task progress" max="100" value="'+taskPercent(t)+'"></progress></span>';
 const formatDate=d=>d?new Date(d.length===10?d+"T12:00:00":d).toLocaleDateString("en-IN",{day:"numeric",month:"short"}):"No deadline";
 const formatTime=d=>new Date(d).toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"});
-function toast(t,opt={}){let n=typeof t==="object"?t:{title:"Campus by Skool Co.",body:String(t),...opt};const el=document.createElement("article");el.className="toast branded-toast";el.innerHTML='<div class="toast-mark">'+(n.sender&&n.sender!=="Team"?avatar(n.sender):'<img src="logo.png" alt="Campus by Skool Co.">')+'</div><div class="toast-content"><div class="toast-app">SKOOL CO. WORKSPACE</div><strong>'+esc(n.title)+'</strong><p>'+esc(n.body)+'</p>'+(n.route?'<small>Open '+(n.route.type==="chat"?"conversation":n.route.type==="task"?"task":n.route.type==="query"?"query":"notifications")+' '+icon("arrow")+'</small>':'')+'</div><button class="toast-dismiss" aria-label="Dismiss notification">'+icon("close")+'</button><div class="toast-time"></div>';
+function toast(t,opt={}){let n=typeof t==="object"?t:{title:"Campus by Skool Co.",body:String(t),...opt};const el=document.createElement("article");el.className="toast branded-toast";if(n.route?.type==="chat"&&n.route.messageId)el.dataset.messageId=n.route.messageId;el.innerHTML='<div class="toast-mark">'+(n.sender&&n.sender!=="Team"?avatar(n.sender):'<img src="logo.png" alt="Campus by Skool Co.">')+'</div><div class="toast-content"><div class="toast-app">SKOOL CO. WORKSPACE</div><strong>'+esc(n.title)+'</strong><p>'+esc(n.body)+'</p>'+(n.route?'<small>Open '+(n.route.type==="chat"?"conversation":n.route.type==="task"?"task":n.route.type==="query"?"query":"notifications")+' '+icon("arrow")+'</small>':'')+'</div><button class="toast-dismiss" aria-label="Dismiss notification">'+icon("close")+'</button><div class="toast-time"></div>';
  if(n.route){el.classList.add("actionable");el.tabIndex=0;el.setAttribute("role","button");el.addEventListener("click",e=>{if(!e.target.closest(".toast-dismiss")){openRoute(n.route);el.remove()}});el.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();openRoute(n.route);el.remove()}})}
  el.querySelector(".toast-dismiss").addEventListener("click",e=>{e.stopPropagation();el.remove()});
  toastBox.append(el);while(toastBox.children.length>4)toastBox.firstElementChild.remove();setTimeout(()=>{if(el.isConnected){el.classList.add("toast-out");setTimeout(()=>el.remove(),250)}},5500)
@@ -72,7 +72,7 @@ function localData(){chatIndexSource=null;employees=state.roster.filter(n=>!stat
 function startLocal(name=state.me){if(!state.roster.includes(name)||state.accounts.some(a=>a.name===name&&!a.active))throw Error("That local account is not active.");clearInterval(timer);cloud=null;cloudHealthy=false;state.me=name;state.onboarded=true;save();localData();started=true;selectedPerson=null;page="Home";profileTab="My info";workTab="All tasks";workMember="All team";chatWith="Team";closeModal();render()}
 function modeLabel(){return cloud?(cloudHealthy?(cloud.provider==="google"?(document.documentElement.dataset.workspaceMode==="local"?"Local workspace · connected":"Campus workspace · connected"):"Cloud connected"):"Cloud · reconnecting"):"Local workspace · this PC"}
 function newID(){return uid()}
-function openRoute(route){if(!route)return;if(!started){if(route.type==="chat"||route.type==="calendar"||route.type==="task"||route.type==="query")pendingNotificationRoute=route;return}closeModal();if(route.type==="chat"){page="Chat";mobileChatOpen=true;chatWith=route.channel||"Team";render()}else if(route.type==="task"){page="Work";render();if(tasks.some(t=>t.id===route.id))taskDetail(route.id);else toast("Task is no longer available")}else if(route.type==="query"){page="Home";render();queryDetail(route.id)}else if(route.type==="calendar"){page="Calendar";let entry=calendarEntries.find(x=>x.id===route.id);if(entry||route.date){calendarDay=entry?.start||route.date;calendarMonth=new Date(calendarDay+"T12:00:00");calendarMonth.setDate(1)}render()}else if(route.type==="notifications"){showNotifications()}}
+function openRoute(route){if(!route)return;if(!started){if(route.type==="chat"||route.type==="calendar"||route.type==="task"||route.type==="query")pendingNotificationRoute=route;return}closeModal();if(route.type==="chat"){page="Chat";mobileChatOpen=true;chatWith=route.channel||"Team";if(route.messageId){jumpMessage(route.messageId).then(()=>queueReceipts()).catch(()=>{render();queueReceipts()})}else{render();queueReceipts()}}else if(route.type==="task"){page="Work";render();if(tasks.some(t=>t.id===route.id))taskDetail(route.id);else toast("Task is no longer available")}else if(route.type==="query"){page="Home";render();queryDetail(route.id)}else if(route.type==="calendar"){page="Calendar";let entry=calendarEntries.find(x=>x.id===route.id);if(entry||route.date){calendarDay=entry?.start||route.date;calendarMonth=new Date(calendarDay+"T12:00:00");calendarMonth.setDate(1)}render()}else if(route.type==="notifications"){showNotifications()}}
 window.skoolNotificationReply=(route,body)=>{try{const r=typeof route==="string"?JSON.parse(route):route;if(started&&supportsV08()&&r.type==="chat"&&channels().includes(r.channel)&&typeof body==="string"&&body.trim()&&body.length<=4000){queueMessage({id:uid(),sender:me(),recipient:r.channel,body:body.trim(),created_at:now()});openRoute(r)}}catch{}};
 window.skoolOpenNotification=route=>{try{openRoute(typeof route==="string"?JSON.parse(route):route)}catch{}};
 function notify(title,body,route={type:"notifications"},sender=""){let n={id:uid(),title,body,route,sender,created_at:now(),recipient:me()};if(!cloud){state.notifications.unshift(n);localData();save()}else notifications.unshift(n);refreshNotificationBadge();if(state.prefs.notifications){deliverNotification(n)}}
@@ -206,7 +206,7 @@ function visibleThread(){
 }
 function olderHTML(hidden){return hidden?'<button type="button" class="button chat-older" data-act="older-messages">Load earlier messages ('+hidden+')</button>':""}
 function messageSignature(m){const r=replyMessage(m),a=m.attachment;
- return JSON.stringify([m.sender,m.recipient,m.created_at,m.edited_at,m.deleted,m.pinned,m.forwarded,stars.has(m.id),m.delivery,m.body,m.reply_id,r?.sender,r?.body,r?.attachment?.name,a?.id,a?.name,a?.mime,a?.kind,a?.size,a?.preview?.length,supportsV08(),supportsV09(),m.task_id,m.progress,attachmentsOf(m).map(a=>[a.id,a.name,a.mime,a.size,a.preview?.length]),m.reactions,m.delivered_to,m.seen_by]);
+ return JSON.stringify([m.sender,m.recipient,m.created_at,m.edited_at,m.deleted,m.pinned,m.forwarded,stars.has(m.id),m.delivery,m.body,m.reply_id,r?.sender,r?.body,r?.attachment?.name,a?.id,a?.name,a?.mime,a?.kind,a?.size,a?.preview?.length,supportsV08(),supportsV09(),m.task_id,m.progress,attachmentsOf(m).map(a=>[a.id,a.name,a.mime,a.size,a.preview?.length]),m.reactions,m.delivered_to,m.seen_by,m.feedback]);
 }
 function initChatSignatures(){const pane=$(".chat-messages");if(!pane)return;threadIndex();for(const el of pane.querySelectorAll("[data-message-id]")){const m=chatByID.get(el.dataset.messageId);if(m)el._signature=messageSignature(m)}}
 async function loadEarlier(){
@@ -244,7 +244,7 @@ function externalURL(value){try{const u=new URL(String(value||"").trim());return
 function externalLinkHTML(value,cls,content){const href=externalURL(value);return href?'<a class="'+esc(cls)+'" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer">'+content+'</a>':content}
 function messageText(body){return String(body||"").split(/(https?:\/\/[^\s<>]+|@[\p{L}\p{N}_.-]+|\/[\p{L}\p{N}_.-]+)/gu).map((m,i)=>i%2&&m.startsWith("@")?'<span class="mention-text">'+esc(m)+'</span>':i%2&&m.startsWith("http")?externalLinkHTML(m,"message-link",esc(m)):i%2&&m.startsWith("/")&&webChatTarget(m.slice(1).replace(/\.+$/,""))?'<button type="button" class="message-link chat-reference" data-web-chat="'+esc(webChatTarget(m.slice(1).replace(/\.+$/,"")))+'">'+esc(m)+'</button>':esc(m)).join("")}
 
-function messageNode(m){const reply=replyMessage(m);return '<div class="message '+(m.sender===me()?"own":"")+'" data-message-id="'+esc(m.id)+'"><div class="msg-meta">'+esc(m.sender===me()?"You":m.sender)+' · '+formatTime(m.created_at)+(m.edited_at?" · edited":"")+(m.pinned?' · <span class="message-marker">Pinned</span>':"")+(stars.has(m.id)?' · <span class="message-marker">★</span>':"")+receiptHTML(m)+(m.delivery?'<span class="delivery-state '+esc(m.delivery)+'"> · '+(m.delivery==="failed"?'Not sent':m.delivery==="sent"?'Sent':m.delivery==="uploading"?'Uploading':m.delivery==="queued"?'Queued':'Sending…')+'</span>':"")+'</div><div class="bubble">'+(m.deleted?'<i class="sub">Message deleted</i>':(m.forwarded?'<small class="sub">Forwarded</small>':"")+(reply?'<button type="button" class="reply-quote" data-act="jump-message" data-val="'+esc(reply.id)+'"><b>'+esc(reply.sender)+'</b><span>'+esc((reply.body||reply.attachment?.name||"Attachment").slice(0,120))+'</span></button>':"")+messageMediaHTML(m)+(m.task_id?'<button type="button" class="button shared-task" data-act="task" data-val="'+esc(m.task_id)+'">Open shared task '+icon("arrow")+'</button>':"")+(m.body?'<div class="message-caption">'+messageText(m.body)+'</div>'+linkPreviewHTML(m.body):""))+batchDeliveryHTML(m)+(m.delivery==="failed"?'<div class="row"><button type="button" class="button small" data-act="retry-message" data-val="'+esc(m.id)+'">Retry</button><button type="button" class="button small" data-act="discard-message" data-val="'+esc(m.id)+'">Discard</button></div>':"")+'</div>'+reactionHTML(m)+'</div>'}
+function messageNode(m){const reply=replyMessage(m);return '<div class="message '+(m.sender===me()?"own":"")+'" data-message-id="'+esc(m.id)+'"><div class="msg-meta">'+esc(m.sender===me()?"You":m.sender)+' · '+formatTime(m.created_at)+(m.edited_at?" · edited":"")+(m.pinned?' · <span class="message-marker">Pinned</span>':"")+(stars.has(m.id)?' · <span class="message-marker">★</span>':"")+receiptHTML(m)+(m.delivery?'<span class="delivery-state '+esc(m.delivery)+'"> · '+(m.delivery==="failed"?'Not sent':m.delivery==="sent"?'Sent':m.delivery==="uploading"?'Uploading':m.delivery==="queued"?'Queued':'Sending…')+'</span>':"")+'</div><div class="bubble">'+(m.deleted?'<i class="sub">Message deleted</i>':(m.forwarded?'<small class="sub">Forwarded</small>':"")+(reply?'<button type="button" class="reply-quote" data-act="jump-message" data-val="'+esc(reply.id)+'"><b>'+esc(reply.sender)+'</b><span>'+esc((reply.body||reply.attachment?.name||"Attachment").slice(0,120))+'</span></button>':"")+messageMediaHTML(m)+feedbackCardHTML(m)+(m.task_id?'<button type="button" class="button shared-task" data-act="task" data-val="'+esc(m.task_id)+'">Open shared task '+icon("arrow")+'</button>':"")+(m.body?'<div class="message-caption">'+messageText(m.body)+'</div>'+linkPreviewHTML(m.body):""))+batchDeliveryHTML(m)+(m.delivery==="failed"?'<div class="row"><button type="button" class="button small" data-act="retry-message" data-val="'+esc(m.id)+'">Retry</button><button type="button" class="button small" data-act="discard-message" data-val="'+esc(m.id)+'">Discard</button></div>':"")+'</div>'+reactionHTML(m)+'</div>'}
 function messageHTML(){let {list,hidden}=visibleThread();return list.length?olderHTML(hidden)+list.map(messageNode).join(""):'<div class="empty">No messages yet. Start the conversation.</div>'}
 function chat(){return '<div class="chat-layout '+(chatInfo?"with-info":"")+'"><aside class="chat-left">'+contactHTML()+'</aside><div class="chat-right"><div class="chat-header">'+chatHeader()+'</div><div class="chat-pinned">'+pinnedHTML()+'</div><div class="chat-messages">'+messageHTML()+'</div><div class="reply-draft">'+replyHTML()+'</div><div class="batch-draft" hidden></div><div id="emoji-picker" class="emoji-picker" hidden></div><form id="chat-form" class="composer"><textarea name="body" rows="1" autocomplete="off" maxlength="4000" placeholder="Message or /group…" aria-label="Message" style="flex:1 1 0;min-width:0;min-height:0;height:36px;max-height:120px;padding:8px;line-height:20px;background:transparent;color:var(--ink);border:0;box-shadow:none;outline:none;resize:none;overflow-y:auto"></textarea>'+(supportsV09()?'<button type="button" class="icon-btn emoji-trigger" data-act="emoji-menu" aria-label="Emoji">'+icon("smileWeb")+'</button>':"")+'<button type="button" class="icon-btn" data-act="voice-record" title="Voice message" aria-label="Voice message">'+icon("micWeb")+'</button><button type="button" class="icon-btn" data-act="schedule-list" title="Scheduled messages" aria-label="Scheduled messages">'+icon("clockWeb")+'</button><div class="composer-attach">'+mediaPicker(true)+'</div><button class="button primary" aria-label="Send message">'+icon("send")+'</button></form><div class="mention-menu" hidden></div></div><aside class="chat-info" '+(chatInfo?"":"hidden")+'>'+infoHTML()+'</aside></div>'}
 function refreshChat(autoScroll=true){
@@ -285,7 +285,9 @@ function showPendingMessage(item){
 async function transmitMessage(item){
  if(item.running)return;item.running=true;item.status="sending";scheduleChatPaint();const session=cloud;
  try{
-  if(session?.provider==="google"){const result=await googleCall({action:"mutate",table:"messages",method:"POST",row:{...item.row,attachment:undefined,attachments:undefined}});if(cloud!==session)return;if(result.message)item.row=result.message;item.status="sent";item.files=null;if(messages.some(x=>x.id===item.row.id))outbox.delete(item.row.id);}
+  if(session?.provider==="google"){const packet={action:"mutate",table:"messages",method:"POST",row:{...item.row,attachment:undefined,attachments:undefined}};let result;
+   for(let attempt=0;;attempt++){try{result=await googleCall(packet);break}catch(e){if(cloud!==session||e.code!=="busy"||(!item.files&&!item.row.feedback)||attempt>=4)throw e;await new Promise(r=>setTimeout(r,400*(attempt+1)));if(cloud!==session)return}}
+   if(cloud!==session)return;if(result.message)item.row=result.message;item.status="sent";item.files=null;if(messages.some(x=>x.id===item.row.id))outbox.delete(item.row.id);}
   else{await mutate("messages","POST",item.row);outbox.delete(item.row.id);}
  }catch(e){if(cloud===session){item.status="failed";item.error=e.message;toast("Message not sent. Tap Retry.");}}
  finally{item.running=false;if(cloud===session)scheduleChatPaint();}
@@ -310,8 +312,8 @@ function accountPanel(){let roster=accountRows();return `<div class="between wra
  ${isAdmin()?'<div class="account-list">'+(roster.length?roster.map(a=>`<div class="account-row"><div class="account-name">${avatar(a.name)}<div><b>${esc(a.name)}</b><small>${esc(a.username||"Legacy account")} · ${a.removed?"Removed · disappears after 10 min":a.active?esc(a.role||"Member")+" · Active":"Suspended"}</small></div></div>${a.username&&!a.removed?`<div class="row wrap">${supportsV06()&&isAdmin()&&a.active&&a.username!==cloud?.username?'<button class="button small" data-act="role-change" data-val="'+esc(a.username)+'" data-operation="'+(a.role==="Admin"?"demote":"promote")+'">'+(a.role==="Admin"?"Make employee":"Make admin")+'</button>':""}${a.role!=="Admin"&&a.username!=="palak"?`<button class="button small" data-act="reset-pass" data-val="${esc(a.username)}">Reset password</button><button class="button small" data-act="account-access" data-val="${esc(a.username)}" data-operation="${a.active?"suspend":"resume"}">${a.active?"Suspend":"Restore"}</button><button class="button danger small" data-act="account-access" data-val="${esc(a.username)}" data-operation="remove">Remove</button>`:""}</div>`:""}</div>`).join(""):'<div class="blank">No employee accounts yet.</div>')+'</div>':''}
  <p class="footer-text">${cloud?"Accounts use the shared office server. Removing someone retains task and chat history.":"Local preview: connect the Google workspace before inviting remote employees."}</p>${isAdmin()&&!cloud?'<button class="button small" data-act="local-preview-invite">Create local test account (same PC only)</button>':""}`}
 
-function modal(html,narrow=false){if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}let continuing=!!activeModal;overlay.innerHTML='<div class="modal-backdrop"><section class="modal '+(narrow?"narrow":"")+'" role="dialog" aria-modal="true">'+html+'</section></div>';activeModal=true;if(continuing){overlay.querySelector('.modal-backdrop').style.animation='none';overlay.querySelector('.modal').style.animation='none'}}
-function closeModal(){annotationState=null;if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}overlay.innerHTML="";activeModal=null;inviteText="";if(refreshAfterModal){refreshAfterModal=false;if(started)render()}}
+function modal(html,narrow=false){feedbackState?.media?.pause?.();feedbackState=null;if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}let continuing=!!activeModal;overlay.innerHTML='<div class="modal-backdrop"><section class="modal '+(narrow?"narrow":"")+'" role="dialog" aria-modal="true">'+html+'</section></div>';activeModal=true;if(continuing){overlay.querySelector('.modal-backdrop').style.animation='none';overlay.querySelector('.modal').style.animation='none'}}
+function closeModal(){feedbackState?.media?.pause?.();feedbackState=null;annotationState=null;if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}overlay.innerHTML="";activeModal=null;inviteText="";if(refreshAfterModal){refreshAfterModal=false;if(started)render()}}
 const titlebar=t=>'<div class="titlebar"><h2>'+esc(t)+'</h2><button class="icon-btn" data-act="close" aria-label="Close">'+icon("close")+'</button></div>';
 function personNote(n){if(!taskPeople().some(p=>p.name===n))return toast("This pinboard is private.");selectedPerson=n;let list=tasks.filter(t=>assigned(t,n)&&recentTask(t));modal(titlebar(n+"’s daily tasks")+'<div class="row" style="margin-bottom:19px">'+avatar(n)+'<div><b>'+list.filter(t=>t.status!=="Done").length+' active tasks</b><div class="sub">'+list.filter(t=>t.status==="Done").length+' completed</div></div>'+'<button class="button primary small" style="margin-left:auto" data-act="assign-person" data-val="'+esc(n)+'">'+icon("plus")+' Assign task</button>'+'</div>'+listTasks(list))}
 function validLink(x){if(!x)return true;try{let u=new URL(x);return ['https:','http:'].includes(u.protocol)}catch{return false}}
@@ -459,7 +461,9 @@ function workspacePollTick(){
 let refreshing=null;
 async function restoreCloud(){if(!window.nativeLoadSession)return false;try{let raw=await window.nativeLoadSession();if(!raw)return false;let {initialSync,...stored}=JSON.parse(raw);validateProject(stored.url,stored.key||"");cloud=stored;if(isGoogleURL(stored.url))cloud.provider="google";state.cloud={...state.cloud,url:cloud.url,key:cloud.key||"",provider:cloud.provider||"supabase"};await save();await refreshSession();await finishCloud(initialSync);return true}catch{cloud=null;cloudHealthy=false;return false}}
 
-function showNotifications(){modal(titlebar("Notifications")+(notifications.length?notifications.map(n=>'<button class="notification notification-entry" data-act="notification-open" data-val="'+esc(n.id)+'">'+(n.sender&&n.sender!=="Team"?avatar(n.sender):'<img src="logo.png" alt="Campus by Skool Co.">')+'<div><b>'+esc(n.title)+'</b><p>'+esc(n.body)+'</p><small>'+formatDate(n.created_at)+' · '+formatTime(n.created_at)+'</small></div>'+icon("arrow")+'</button>').join(""):'<div class="blank">You’re all caught up.</div>')+'<div class="actions"><button class="button" data-act="clear-notifications">Clear all</button></div>',true)}
+function notificationRowsHTML(){return notifications.length?notifications.map(n=>'<button class="notification notification-entry" data-act="notification-open" data-val="'+esc(n.id)+'">'+(n.sender&&n.sender!=="Team"?avatar(n.sender):'<img src="logo.png" alt="Campus by Skool Co.">')+'<div><b>'+esc(n.title)+'</b><p>'+esc(n.body)+'</p><small>'+formatDate(n.created_at)+' · '+formatTime(n.created_at)+'</small></div>'+icon("arrow")+'</button>').join(""):'<div class="blank">You’re all caught up.</div>'}
+function showNotifications(){modal(titlebar("Notifications")+'<div id="notification-rows">'+notificationRowsHTML()+'</div><div class="actions"><button class="button" data-act="clear-notifications">Clear all</button></div>',true)}
+function pruneReadMessageNotifications(ids){const read=new Set(ids);if(!read.size)return;const matches=n=>n.route?.type==="chat"&&read.has(n.route.messageId);const before=notifications.length;notifications=notifications.filter(n=>!matches(n));if(!cloud&&before!==notifications.length){state.notifications=state.notifications.filter(n=>!matches(n));save()}for(const el of [...toastBox.children])if(read.has(el.dataset.messageId))el.remove();for(const id of read)window.nativeDismissNotification?.(id);if(before!==notifications.length){refreshNotificationBadge();const rows=$("#notification-rows");if(rows)updateHTML(rows,notificationRowsHTML())}}
 async function api(table,method="GET",payload=null,filter=""){if(!cloud)throw Error("Not connected");await refreshSession();
  let r=await fetch(cloud.url+"/rest/v1/"+table+(filter?"?"+filter:""),{method,headers:{apikey:cloud.key,Authorization:"Bearer "+cloud.token,"Content-Type":"application/json",Prefer:"return=representation"},...(payload?{body:JSON.stringify(payload)}:{})});if(!r.ok){let e=await r.json().catch(()=>({}));throw Error(e.message||"Database error "+r.status)}return r.status===204?[]:r.json()}
 let lastSyncAttempt=0,fastEpoch=0;
@@ -480,11 +484,11 @@ function syncFailed(error){
 const fastLocks=new Map();
 async function pull(initial=false,initialSync=null,force=false){if(!cloud||syncing||historyLoading||activeWrites&&!initial)return;syncing=true;lastSyncAttempt=Date.now();const epoch=fastEpoch,current=cloud;try{
  let p,t,c,m,q=[],cal=[];if(cloud.provider==="google"){await refreshSession();const periodic=Date.now()-lastFullSync>120000;let j=initialSync||await googleCall({action:"sync",revision:initial||periodic||force?null:googleRevision,snapshot:initial||force?"":syncSnapshot,historyIDs:[...historyIDs],delta:2,clientVersion:8,featureVersion:10,attendanceDay:campus.attendanceDay||campus.teamAttendance?.today||istDay(Date.now()),channel:page==="Chat"?chatWith:""});if(cloud!==current||epoch!==fastEpoch)return;if(!j.unchanged){try{j=assembleSnapshot(j);lastFullSync=Date.now()}catch(e){syncSnapshot="";syncBaseline=null;googleRevision=null;throw e}}const onlineBefore=cloudHealthy;const prevVersion=apiVersion;apiVersion=j.apiVersion||5;if(!j.unchanged){const self=j.profiles?.find(x=>x.name===cloud.name);if(self&&self.role!==cloud.role){cloud.role=self.role;renderedIdentity="";attendanceCache.clear();attendanceLoading.clear();attendancePerson="";}campus=j.campus||{};brands=j.brands||[];scheduled=j.scheduled||[];remoteOlder=j.older||{};}presence=j.presence||{};updatePresence();typingNames=Array.isArray(j.typing)?j.typing:[];updateTyping();if(j.unchanged){syncSucceeded();checkBirthdays();if(page==="Chat"&&supportsV10())queueReceipts();checkDueReminders();if(started&&(!onlineBefore||prevVersion!==apiVersion))render();return}googleRevision=j.revision;[p,t,c,m]=[j.profiles,j.tasks,j.comments,j.messages];q=Array.isArray(j.queries)?j.queries:[];cal=Array.isArray(j.calendar)?j.calendar:[];deletedChats=new Set(j.deletedChats||[]);hiddenChats=new Set((j.hiddenChats||[]).filter(n=>!deletedChats.has(n)));groups=Array.isArray(j.groups)?j.groups:[];stars=new Set(Array.isArray(j.stars)?j.stars:[]);calendarRules=Array.isArray(j.calendarRules)?j.calendarRules:[];ownMobile=j.mobile||"";if(![p,t,c,m].every(Array.isArray))throw Error("Invalid sync response")}else{[p,t,c,m]=await Promise.all([api("profiles","GET",null,"select=name,role,photo,username,active,removed"),api("tasks","GET",null,"select=*&order=created_at.desc"),api("task_comments","GET",null,"select=*&order=created_at.asc"),api("messages","GET",null,"select=*&order=created_at.desc&limit=1000")]);}
- if(!cloud)return;cloudProfiles=p;let mapped=p.filter(x=>x.active!==false&&!x.removed).map(x=>({...makeMember(x.name,x.photo),...x}));if(!mapped.find(x=>x.name===cloud.name)){if(!initial&&cloud.username){await forceMemberSignOut();return}throw Error("This account is not an approved workspace member.");}let oldTasks=tasks;const oldTaskById=new Map(oldTasks.map(t=>[t.id,t]));const incoming=m.filter(x=>x.sender!==me()&&!x.deleted&&!seenIDs.has(x.id));let newTasks=t.filter(x=>x.assignees.includes(me())&&!oldTaskById.get(x.id)?.assignees.includes(me())&&x.created_by!==me());let changed=t.filter(x=>{let old=oldTaskById.get(x.id);return old&&old.status!==x.status&&!approvalChanged(old.approval,x.approval)&&(x.created_by===me()||x.assignees.includes(me()))});
- const oldQueries=queries,oldCal=calendarEntries;const different=true;employees=mapped;tasks=t;comments=c;messages=m;refreshChecklist();refreshQueryTasks();queries=q;calendarEntries=cal;for(const entry of m)outbox.delete(entry.id);if(mediaCache.size){const accessible=new Set([...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).map(a=>a.id));for(const [id,cached] of mediaCache)if(!accessible.has(id)){URL.revokeObjectURL(cached.url);mediaCache.delete(id)}}const wasOnline=cloudHealthy;
- for(const x of m)seenIDs.add(x.id);if(!initial){for(const event of cal){let prev=oldCal.find(x=>x.id===event.id);if(event.kind==="leave"&&!prev&&event.author!==me()&&isAdmin()&&event.status==="Pending")notify("New leave request",event.author+" · "+formatDate(event.start),{type:"calendar",id:event.id},event.author);else if(event.kind==="leave"&&prev&&prev.status!==event.status&&event.author===me()&&event.updated_by!==me())notify("Leave "+event.status.toLowerCase(),formatDate(event.start),{type:"calendar",id:event.id});}for(const item of q){const previous=oldQueries.find(x=>x.id===item.id),last=item.events?.at(-1);if((!previous&&item.author!==me()&&isAdmin())||(previous&&item.updated_at!==previous.updated_at&&last?.author!==me()))notify(previous?"Query updated":"New task query",item.task_title,{type:"query",id:item.id},last?.author||item.author)}incoming.forEach(x=>notify(groupFor(x.recipient)?groupFor(x.recipient).name+" · "+x.sender:"Message from "+x.sender,(x.body||x.attachment?.name||"Attachment").slice(0,160),{type:"chat",channel:messageChannel(x)},x.sender));newTasks.forEach(x=>notify("New assigned task",x.title,{type:"task",id:x.id},x.created_by));changed.forEach(x=>notify("Task updated",x.title+" · "+statusLabel(x.status),{type:"task",id:x.id}));for(const x of t){const prev=oldTaskById.get(x.id);if(prev&&(prev.due||null)!==(x.due||null)&&x.deadlineBy!==me()&&(isAdmin()||x.assignees.includes(me())||x.created_by===me()))notify("Deadline changed",x.title+" · "+formatDate(x.due),{type:"task",id:x.id},x.deadlineBy||"")}}
- approvalNotifications(oldTasks,t,initial);checkBirthdays();if(supportsV10())queueReceipts();checkDueReminders();syncSucceeded();
- if(started&&(different||!wasOnline)){if(activeModal)refreshAfterModal=true;else render();}
+ if(!cloud)return;cloudProfiles=p;let mapped=p.filter(x=>x.active!==false&&!x.removed).map(x=>({...makeMember(x.name,x.photo),...x}));if(!mapped.find(x=>x.name===cloud.name)){if(!initial&&cloud.username){await forceMemberSignOut();return}throw Error("This account is not an approved workspace member.");}let oldTasks=tasks;const oldTaskById=new Map(oldTasks.map(t=>[t.id,t]));const incoming=m.filter(x=>x.sender!==me()&&!x.deleted&&!seenIDs.has(x.id)&&!(x.seen_by||[]).includes(me())&&!receiptPending.has(x.id));let newTasks=t.filter(x=>x.assignees.includes(me())&&!oldTaskById.get(x.id)?.assignees.includes(me())&&x.created_by!==me());let changed=t.filter(x=>{let old=oldTaskById.get(x.id);return old&&old.status!==x.status&&!approvalChanged(old.approval,x.approval)&&(x.created_by===me()||x.assignees.includes(me()))});
+ const oldQueries=queries,oldCal=calendarEntries;const different=true;employees=mapped;tasks=t;comments=c;messages=m;const readIDs=m.filter(x=>x.deleted||(x.seen_by||[]).includes(me())).map(x=>x.id);for(const id of readIDs)receiptPending.delete(id);for(const id of receiptPending)if(!m.some(x=>x.id===id))receiptPending.delete(id);pruneReadMessageNotifications(readIDs);refreshChecklist();refreshQueryTasks();queries=q;calendarEntries=cal;for(const entry of m)outbox.delete(entry.id);if(mediaCache.size){const accessible=new Set([...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).map(a=>a.id));for(const [id,cached] of mediaCache)if(!accessible.has(id)){URL.revokeObjectURL(cached.url);mediaCache.delete(id)}}const wasOnline=cloudHealthy;
+ for(const x of m)seenIDs.add(x.id);if(!initial){for(const event of cal){let prev=oldCal.find(x=>x.id===event.id);if(event.kind==="leave"&&!prev&&event.author!==me()&&isAdmin()&&event.status==="Pending")notify("New leave request",event.author+" · "+formatDate(event.start),{type:"calendar",id:event.id},event.author);else if(event.kind==="leave"&&prev&&prev.status!==event.status&&event.author===me()&&event.updated_by!==me())notify("Leave "+event.status.toLowerCase(),formatDate(event.start),{type:"calendar",id:event.id});}for(const item of q){const previous=oldQueries.find(x=>x.id===item.id),last=item.events?.at(-1);if((!previous&&item.author!==me()&&isAdmin())||(previous&&item.updated_at!==previous.updated_at&&last?.author!==me()))notify(previous?"Query updated":"New task query",item.task_title,{type:"query",id:item.id},last?.author||item.author)}incoming.forEach(x=>notify(groupFor(x.recipient)?groupFor(x.recipient).name+" · "+x.sender:"Message from "+x.sender,(x.body||x.attachment?.name||"Attachment").slice(0,160),{type:"chat",channel:messageChannel(x),messageId:x.id},x.sender));newTasks.forEach(x=>notify("New assigned task",x.title,{type:"task",id:x.id},x.created_by));changed.forEach(x=>notify("Task updated",x.title+" · "+statusLabel(x.status),{type:"task",id:x.id}));for(const x of t){const prev=oldTaskById.get(x.id);if(prev&&(prev.due||null)!==(x.due||null)&&x.deadlineBy!==me()&&(isAdmin()||x.assignees.includes(me())||x.created_by===me()))notify("Deadline changed",x.title+" · "+formatDate(x.due),{type:"task",id:x.id},x.deadlineBy||"")}}
+ approvalNotifications(oldTasks,t,initial);checkBirthdays();if(supportsV10()&&(!started||page!=="Chat"||activeModal))queueReceipts();checkDueReminders();syncSucceeded();
+ if(started&&(different||!wasOnline)){if(activeModal)refreshAfterModal=true;else {render();if(page==="Chat")queueReceipts()}}
  }catch(e){if(initial)throw e;if(cloud!==current||epoch!==fastEpoch)return;if(e.code==="unauthorized"&&cloud?.provider==="google"){await forceMemberSignOut();return}syncSnapshot="";syncBaseline=null;googleRevision=null;syncFailed(e)}finally{syncing=false}}
 async function connect(form){let fd=new FormData(form),url=String(fd.get("url")).trim().replace(/\/$/,""),password=String(fd.get("password")),code=String(fd.get("bootstrap")||"").trim();
  if(!isGoogleURL(url))throw Error("Use the deployed Google web app URL ending in /exec.");if(!passwordOK(password))throw Error("Use a strong Campus by Skool Co. password, at least 8 characters. Not your Gmail password.");await googleLogin(url,"palak",password,code,"Admin");state.cloud.adminURL=url;state.cloud.adminConfirmedURL=url;state.cloud.adminConfirmedAt=Date.now();await save()}
@@ -552,7 +556,7 @@ async function fastMessageAction(packet){
  const hadStar=stars.has(id);let next={...before};
  if(packet.action==="deleteForMe")next=null;
  else if(packet.action==="reaction")next.reactions=[...(before.reactions||[]).filter(r=>r.by!==me()),...(packet.active?[{by:me(),emoji:packet.emoji}]:[])];
- else if(packet.op==="delete"){next={...next,deleted:true,body:"",pinned:false};for(const k of ["attachment","attachments","reactions","task_id"])delete next[k]}
+ else if(packet.op==="delete"){next={...next,deleted:true,body:"",pinned:false};for(const k of ["attachment","attachments","reactions","task_id","feedback"])delete next[k]}
  else if(packet.op==="edit"){next.body=packet.body;next.edited_at=now()}
  else if(packet.op==="pin")next.pinned=!!packet.active;
  return fastTransaction("message:"+id,()=>{
@@ -673,7 +677,14 @@ function showBatchDraft(form,files,mode){
 function clearBatchDraft(form){if(form){for(const u of batchFiles.get(form)?.urls||[])if(u)URL.revokeObjectURL(u);batchFiles.delete(form);if(form.elements.media)form.elements.media.value="";resetMediaLabel(form)}const p=$(".batch-draft");if(p){p.hidden=true;p.innerHTML=""}}
 async function capturedMedia(session,packet){
  if(cloud!==session)throw Error("Session changed");
- for(let i=0;;i++){try{return await googleRequest(session.url,{action:"media",...packet,token:session.token})}catch(e){if(cloud!==session||i>=3||!(["busy","network"].includes(e.code)||e.name==="TypeError"||e.name==="SyntaxError"))throw e;await new Promise(r=>setTimeout(r,600*(i+1)))}}
+ activeWrites++;
+ try{
+  for(let i=0;;i++){
+   if(cloud!==session)throw Error("Session changed");
+   try{return await googleRequest(session.url,{action:"media",...packet,token:session.token})}
+   catch(e){if(cloud!==session||i>= (e.code==="busy"?7:3)||!(["busy","network"].includes(e.code)||e.name==="TypeError"||e.name==="SyntaxError"))throw e;await new Promise(r=>setTimeout(r,Math.min(4000,400*2**i)+Math.random()*250))}
+  }
+ }finally{activeWrites=Math.max(0,activeWrites-1)}
 }
 function renderBatchProgress(item){if(page==="Chat"&&started&&Date.now()-(item.lastRender||0)>180){item.lastRender=Date.now();refreshChat()}}
 function queueBatch(row,files,mode){
@@ -730,7 +741,7 @@ async function runBatch(item){
   }
  };
  try{
-  const results=await Promise.allSettled(Array.from({length:Math.min(2,item.files.length)},worker));
+  const results=await Promise.allSettled(Array.from({length:Math.min(1,item.files.length)},worker));
   if(failed||results.some(x=>x.status==="rejected"))throw failed||results.find(x=>x.status==="rejected").reason;
   check();item.row={...item.row,attachment_ids:item.uploaded.map(a=>a.id),attachments:item.uploaded,attachment:item.uploaded[0]};
   item.progress=100;item.running=false;item.status="sending";await transmitMessage(item);
@@ -845,19 +856,92 @@ async function downloadZIP(files,name,handle=null){
   toast("ZIP download requested");
  }finally{progress.remove()}
 }
+let feedbackState=null;
+const feedbackTools=[["arrow","Arrow"],["circle","Circle"],["rectangle","Rectangle"],["draw","Draw"],["note","Comment"]];
+const feedbackColors=["#ff783f","#facc15","#2dd4bf","#60a5fa","#c084fc","#f472b6","#ffffff","#111827"];
+function feedbackMenuHTML(m){return !supportsV10()?"":attachmentsOf(m).filter(a=>/^(image|video)\//.test(a.mime)).map(a=>'<button class="button" data-act="feedback-create" data-val="'+esc(m.id)+'" data-asset="'+esc(a.id)+'">Annotate / comment · '+esc(a.name)+'</button>').join("")}
+function feedbackCardHTML(m){const f=m.feedback;if(!f)return "";return '<button type="button" class="button feedback-card" data-act="feedback-view" data-val="'+esc(m.id)+'"><b>View media feedback</b><small>'+esc(f.attachment?.name||"Original media")+' · '+(f.marks?.length||0)+' annotations '+icon("arrow")+'</small></button>'}
+function feedbackTime(seconds){const n=Math.max(0,Math.floor(seconds||0));return Math.floor(n/60)+":"+String(n%60).padStart(2,"0")}
+async function openMediaFeedback(sourceId,assetId){
+ const source=messages.find(m=>m.id===sourceId&&!m.deleted),asset=attachmentsOf(source).find(a=>a.id===assetId);
+ if(!source||!asset||!supportsV10()||! /^(image|video)\//.test(asset.mime))throw Error("Media unavailable");
+ await mountFeedback(source,asset,[],false);
+}
+async function openSharedFeedback(id){
+ const m=messages.find(x=>x.id===id&&!x.deleted)||outbox.get(id)?.row,f=m?.feedback;
+ if(!f?.attachment)throw Error("Feedback unavailable");
+ await mountFeedback(m,f.attachment,f.marks||[],true);
+}
+async function mountFeedback(source,asset,marks,readOnly){
+ modal(titlebar(readOnly?"Media feedback":"Annotate "+asset.name)+'<div class="callout" id="feedback-loading">Loading original media…</div>');
+ const marker=$("#feedback-loading"),session=cloud,isVideo=asset.mime.startsWith("video/");
+ try{
+  const large=isVideo||asset.size>LARGE_PREVIEW,blob=large?null:await loadMediaBlob(asset);
+  if(!marker?.isConnected||session!==cloud)return;
+  if(blob)mediaPreviewURL=URL.createObjectURL(blob);
+  const url=large?mediaURL(asset):mediaPreviewURL;
+  const st=feedbackState={source,asset,marks:[...marks],readOnly,isVideo,kind:"arrow",color:feedbackColors[0],draft:null,drag:false};
+  marker.className="feedback-panel";
+  marker.innerHTML=(!readOnly?'<div class="row wrap feedback-tools">'+feedbackTools.map(([k,t])=>'<button class="chip '+(k===st.kind?"active":"")+'" data-act="feedback-tool" data-val="'+k+'">'+t+'</button>').join("")+'</div><div class="row wrap feedback-colors">'+feedbackColors.map(c=>'<button class="feedback-swatch" style="--swatch:'+c+'" aria-label="Color '+c+'" aria-pressed="'+(c===st.color)+'" data-act="feedback-color" data-val="'+c+'"></button>').join("")+'</div>':'')+
+  '<div class="annotation-image feedback-media">'+(isVideo?'<video playsinline preload="metadata" src="'+esc(url)+'"></video>':'<img alt="'+esc(asset.name)+'" src="'+esc(url)+'">')+'<svg class="feedback-layer" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg></div>'+(isVideo?'<div class="row feedback-video-controls"><button class="button small" data-act="feedback-play">Play / pause</button><input type="range" data-feedback-seek min="0" max="0" step="0.1" value="0" aria-label="Video position"><span id="feedback-time">0:00</span></div>':'')+
+  (!readOnly?'<div class="field"><textarea id="feedback-comment" maxlength="500" placeholder="Comment on your mark or current frame"></textarea></div><div class="row wrap"><button class="button" data-act="feedback-add">Add mark / comment</button><button class="button" data-act="feedback-undo">Undo</button><button class="button primary" data-act="feedback-send">Send feedback</button></div>':'')+'<div id="feedback-marks" class="feedback-marks"></div>';
+  const media=marker.querySelector("img,video"),svg=marker.querySelector("svg");
+  st.media=media;st.svg=svg;media.onerror=()=>{if(marker.isConnected)marker.textContent="Original media is unavailable or cannot be displayed."};
+  if(isVideo){const seek=marker.querySelector("[data-feedback-seek]");media.onloadedmetadata=()=>{seek.max=Number.isFinite(media.duration)?media.duration:0;redrawFeedback()};media.ontimeupdate=()=>{if(feedbackState!==st)return;seek.value=media.currentTime;const time=$("#feedback-time");if(time)time.textContent=feedbackTime(media.currentTime);redrawFeedback(true)};seek.oninput=()=>{media.pause();media.currentTime=Number(seek.value);redrawFeedback(true)}}
+  if(!readOnly){
+   const point=e=>{const r=svg.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))].map(x=>Math.round(x*10000)/10000)};
+   svg.onpointerdown=e=>{if(e.button!==0)return;if(st.marks.length>=20)return toast("Maximum 20 marks per feedback message");if(st.draft){try{commitFeedbackDraft(st)}catch(e){toast(e.message);return}}if(st.marks.length>=20)return;media.pause?.();const p=point(e);st.drag=true;st.draft={kind:st.kind,color:st.color,points:st.kind==="note"?[p]:[p,p],seconds:isVideo?Math.round(media.currentTime*100)/100:0,comment:""};svg.setPointerCapture(e.pointerId);redrawFeedback(true)};
+   svg.onpointermove=e=>{if(!st.drag||!st.draft)return;const pts=st.draft.points,p=point(e);if(st.draft.kind==="draw"){if(pts.length<80)pts.push(p);else pts[79]=p}else if(st.draft.kind!=="note")pts[1]=p;redrawFeedback(true)};
+   svg.onpointerup=svg.onpointercancel=()=>{st.drag=false};
+  }else svg.style.pointerEvents="none";
+  redrawFeedback();
+ }catch(e){if(marker?.isConnected)marker.textContent=e.message}
+}
+function redrawFeedback(overlayOnly=false){
+ const st=feedbackState;if(!st?.svg)return;const time=st.isVideo?st.media.currentTime:0,visible=x=>!st.isVideo||Math.abs(x.seconds-time)<.6;
+ st.svg.innerHTML=st.marks.filter(visible).map(annotationSVG).join("")+(st.draft&&visible(st.draft)?annotationSVG(st.draft):"");
+ if(overlayOnly)return;
+ const list=$("#feedback-marks");if(list)list.innerHTML=st.marks.map((m,i)=>'<div class="comment"><button class="button small" data-act="feedback-jump" data-val="'+i+'">'+(st.isVideo?feedbackTime(m.seconds)+" · ":"")+esc(m.kind)+'</button><span>'+esc(m.comment||"Annotation")+'</span>'+(!st.readOnly?'<button class="button small" data-act="feedback-remove" data-val="'+i+'">Erase</button>':'')+'</div>').join("");
+}
+function commitFeedbackDraft(st){
+ const input=$("#feedback-comment"),comment=(input?.value||"").trim();
+ if(!st.draft&&!comment)return;if(st.marks.length>=20)throw Error("Maximum 20 marks per feedback message");
+ const mark=st.draft||{kind:"note",color:st.color,points:[[.5,.5]],seconds:st.isVideo?Math.round(st.media.currentTime*100)/100:0};
+ mark.comment=comment;if(mark.kind==="note"&&!comment){st.draft=null;return}
+ st.marks.push(mark);st.draft=null;if(input)input.value="";redrawFeedback();
+}
+function feedbackAction(act,val){
+ const st=feedbackState;if(!st)return;
+ if(act==="feedback-play"){if(st.media.paused)st.media.play()?.catch(()=>{});else st.media.pause();return}
+ if(act==="feedback-jump"){if(st.isVideo&&st.marks[Number(val)]){st.media.pause();st.media.currentTime=st.marks[Number(val)].seconds}return}
+ if(st.readOnly)return;
+ if(act==="feedback-tool"){st.kind=val;document.querySelectorAll(".feedback-tools .chip").forEach(b=>b.classList.toggle("active",b.dataset.val===val))}
+ if(act==="feedback-color"){st.color=val;document.querySelectorAll(".feedback-swatch").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.val===val)))}
+ if(act==="feedback-undo"){if(st.draft)st.draft=null;else st.marks.pop()}
+ if(act==="feedback-remove")st.marks.splice(Number(val),1);
+ if(act==="feedback-add")commitFeedbackDraft(st);
+ if(act==="feedback-send"){
+  commitFeedbackDraft(st);if(!st.marks.length)throw Error("Add an annotation or comment first");
+  const row={id:uid(),sender:me(),recipient:messageChannel(st.source),body:"Feedback on "+st.asset.name.slice(0,500),reply_id:st.source.id,feedback:{attachment_id:st.asset.id,attachment:{id:st.asset.id,name:st.asset.name,mime:st.asset.mime,size:st.asset.size,chunkSize:st.asset.chunkSize},marks:st.marks},created_at:now()};
+  closeModal();queueMessage(row);return;
+ }
+ redrawFeedback();
+}
+
 let annotationState=null;
 function annotationSVG(a){
  const pts=a.points||[],p=pts[0],q=pts.at(-1);if(!p||!q)return "";
  const x=p[0]*1000,y=p[1]*1000,X=q[0]*1000,Y=q[1]*1000;
- const color="#ff783f",base=' stroke="'+color+'" stroke-width="4" vector-effect="non-scaling-stroke" fill="none"';
+ const color=/^#[0-9a-f]{6}$/i.test(a.color||"")?a.color:"#ff783f",base=' stroke="'+color+'" stroke-width="4" vector-effect="non-scaling-stroke" fill="none"';
  if(a.kind==="circle")return '<ellipse cx="'+((x+X)/2)+'" cy="'+((y+Y)/2)+'" rx="'+Math.abs(X-x)/2+'" ry="'+Math.abs(Y-y)/2+'"'+base+'/>';
+ if(a.kind==="rectangle")return '<rect x="'+Math.min(x,X)+'" y="'+Math.min(y,Y)+'" width="'+Math.abs(X-x)+'" height="'+Math.abs(Y-y)+'"'+base+'/>';
  if(a.kind==="highlight")return '<rect x="'+Math.min(x,X)+'" y="'+Math.min(y,Y)+'" width="'+Math.abs(X-x)+'" height="'+Math.abs(Y-y)+'" stroke="#ffd55b" stroke-width="3" vector-effect="non-scaling-stroke" fill="#ffd55b40"/>';
  if(a.kind==="arrow"){
   const angle=Math.atan2(Y-y,X-x),d=28,lx=X-d*Math.cos(angle-.45),ly=Y-d*Math.sin(angle-.45),rx=X-d*Math.cos(angle+.45),ry=Y-d*Math.sin(angle+.45);
   return '<path d="M '+x+' '+y+' L '+X+' '+Y+' M '+lx+' '+ly+' L '+X+' '+Y+' L '+rx+' '+ry+'"'+base+'/>';
  }
  if(a.kind==="draw")return '<polyline points="'+pts.map(p=>p[0]*1000+","+p[1]*1000).join(" ")+'"'+base+' stroke-linecap="round" stroke-linejoin="round"/>';
- return '<circle cx="'+x+'" cy="'+y+'" r="11" fill="#ff783f" stroke="white" stroke-width="2"/>';
+ return '<circle cx="'+x+'" cy="'+y+'" r="11" fill="'+color+'" stroke="white" stroke-width="2"/>';
 }
 function redrawAnnotations(drawOnly=false){const st=annotationState,svg=$("#annotation-layer");if(!st||!svg)return;svg.innerHTML=st.rows.map(annotationSVG).join("")+(st.draft?annotationSVG(st.draft):"");if(drawOnly)return;const list=$("#annotation-comments");if(list)list.innerHTML=st.rows.map(r=>'<div class="comment"><small>'+esc(r.author)+' · '+esc(r.kind)+'</small>'+esc(r.comment||"Annotation")+(r.author===me()||isAdmin()?'<button class="button small" data-act="annotation-remove" data-val="'+esc(r.id)+'">Remove</button>':"")+'</div>').join("")}
 async function openAnnotations(id){
@@ -908,6 +992,9 @@ case "batch-draft-remove":{const f=$("#chat-form"),d=batchFiles.get(f);if(d)show
 case "batch-cancel":cancelBatch(val);break;
 case "batch-download":await downloadBatch(val);break;
 case "conversation-zip":await downloadConversationZIP(val);break;
+case "feedback-create":await openMediaFeedback(val,b.dataset.asset);break;
+case "feedback-view":await openSharedFeedback(val);break;
+case "feedback-tool":case "feedback-color":case "feedback-undo":case "feedback-remove":case "feedback-add":case "feedback-jump":case "feedback-send":case "feedback-play":feedbackAction(act,val);break;
 case "annotation-open":await openAnnotations(val);break;
 case "annotation-tool":if(annotationState){annotationState.kind=val;annotationState.draft=null;document.querySelectorAll(".annotation-tools .chip").forEach(x=>x.classList.toggle("active",x.dataset.val===val));redrawAnnotations()}break;
 case "annotation-undo":if(annotationState){annotationState.draft=null;redrawAnnotations()}break;
@@ -1086,7 +1173,7 @@ document.addEventListener("pointerover",e=>{const b=e.target.closest(".button,.n
 const MEDIA_TYPES=["image/jpeg","image/png","image/webp","image/gif","video/mp4","video/webm","video/quicktime","audio/webm","audio/mp4","audio/ogg","application/octet-stream"];
 function mediaPicker(compact=false){if(!supportsV06())return compact?'<button type="button" class="icon-btn" data-act="media-unavailable" aria-label="Attach media">'+icon("paperclip")+'</button>':'<small class="sub">Update the workspace backend to attach images and videos.</small>';const picker=supportsV08()&&compact?'<button type="button" class="button media-label" data-act="attach-menu" title="Attach file">'+icon("paperclip")+'</button><div class="attach-menu" hidden><button type="button" data-act="attach-type" data-val="document">'+icon("file")+' Document</button><button type="button" data-act="attach-type" data-val="media">'+icon("image")+' Photos &amp; videos</button></div><input type="file" name="media" multiple hidden>':'<label class="button media-label" title="Attach an image or video">'+icon("paperclip")+(compact?"":" Attach image / video")+'<input type="file" name="media" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"></label>';return '<div class="media-picker '+(compact?"compact":"")+'">'+picker+'<span class="media-filename" aria-live="polite"></span><button type="button" class="icon-btn media-remove" data-act="media-remove" aria-label="Remove attachment" hidden>'+icon("close")+'</button><small class="media-progress" aria-live="polite"></small><button type="button" class="button small transfer-cancel" data-act="media-cancel" hidden>Cancel</button></div>'}
 function fileMime(f){const fallback={jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",mp4:"video/mp4",webm:"video/webm",mov:"video/quicktime"};return MEDIA_TYPES.includes(f.type.split(";")[0])?f.type.split(";")[0]:fallback[f.name.split(".").pop().toLowerCase()]||""}
-function validateMedia(f,doc=false){let mime=doc&&supportsV08()?"application/octet-stream":fileMime(f);if(!mime||!f.size||f.size>batchLimit)throw Error("Choose a supported image, video or document up to 1 GB.");return mime}
+function validateMedia(f,doc=false){let mime=supportsV08()&&(doc||!fileMime(f))?"application/octet-stream":fileMime(f);if(!mime||!f.size||f.size>batchLimit)throw Error("Choose a supported image, video or document up to 1 GB.");return mime}
 function resetMediaLabel(form){if(!form)return;let file=form.elements.media?.files[0],label=form.querySelector(".media-filename"),remove=form.querySelector(".media-remove"),progress=form.querySelector(".media-progress");if(label)label.textContent=file?(form.elements.media.files.length>1?form.elements.media.files.length+" files":file.name):"";if(remove)remove.hidden=!file;if(progress)progress.textContent=""}
 const bytes64=bytes=>{let raw="";for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));return btoa(raw)}
 function decodeBytes(data){let raw=atob(data),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);return bytes}
@@ -1114,12 +1201,12 @@ async function uploadMedia(form,file=null,doc=false){
   show(cancelUpload?"Upload cancelled":"Upload paused — retry to resume");throw e;
  }finally{mediaLoading=false;if(cancel)cancel.hidden=true}
 }
-function attachmentHTML(a){if(!a||!a.id)return "";return '<button type="button" class="attachment-card" data-act="media-open" data-val="'+esc(a.id)+'">'+icon(a.mime?.startsWith("video/")?"work":"link")+'<span><b>'+esc(a.name)+'</b><small>'+ (Number(a.size)/1048576).toFixed(1)+' MB · '+(a.mime?.startsWith("video/")?"Video":"Image")+'</small></span>'+icon("arrow")+'</button>'}
+function attachmentHTML(a){if(!a||!a.id)return "";return '<button type="button" class="attachment-card" data-act="media-open" data-val="'+esc(a.id)+'">'+icon(a.mime?.startsWith("video/")?"work":"link")+'<span><b>'+esc(a.name)+'</b><small>'+ (Number(a.size)/1048576).toFixed(1)+' MB · '+(a.mime==="application/octet-stream"?"Document":a.mime?.startsWith("video/")?"Video":"Image")+'</small></span>'+icon("arrow")+'</button>'}
 function findAttachment(id){return [...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).find(x=>x?.id===id)}
 function safeThumb(a){return typeof a?.preview==="string"&&a.preview.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(a.preview)?a.preview:""}
 function makeMediaThumb(file,mime){return new Promise(resolve=>{let url="",element,settled=false,timer;const finish=(value="")=>{if(settled)return;settled=true;clearTimeout(timer);element?.removeAttribute("src");if(url)URL.revokeObjectURL(url);resolve(value)};try{url=URL.createObjectURL(file);element=document.createElement(mime.startsWith("video/")?"video":"img");function draw(){try{let w=element.videoWidth||element.naturalWidth,h=element.videoHeight||element.naturalHeight;if(!w||!h)return finish();const c=document.createElement("canvas"),scale=Math.min(1,240/Math.max(w,h));c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));c.getContext("2d").drawImage(element,0,0,c.width,c.height);let jpeg=c.toDataURL("image/jpeg",.55);if(jpeg.length>4500){jpeg=c.toDataURL("image/jpeg",.40);if(jpeg.length>4500){c.width=Math.max(1,Math.round(c.width*.75));c.height=Math.max(1,Math.round(c.height*.75));c.getContext("2d").drawImage(element,0,0,c.width,c.height);jpeg=c.toDataURL("image/jpeg",.40)}}finish(jpeg.length<=12000?jpeg:"")}catch{finish()}}element.onerror=()=>finish();if(element.tagName==="VIDEO"){element.muted=true;element.playsInline=true;element.preload="auto";element.onloadeddata=draw;}else element.onload=draw;timer=setTimeout(()=>finish(),2500);element.src=url;}catch{finish()}})}
 function chatAttachment(a){if(!a?.id)return "";if(a.mime?.startsWith("audio/"))return '<button class="button" data-act="voice-play" data-val="'+esc(a.id)+'">▶ Voice message · '+esc(a.name)+'</button>';if(a.mime==="application/octet-stream")return '<button type="button" class="attachment-card document-card" data-act="media-download" data-val="'+esc(a.id)+'">'+icon("file")+'<span><b>'+esc(a.name)+'</b><small>'+(a.size/1048576).toFixed(1)+' MB · Document</small></span>'+icon("download")+'</button>';const video=a.mime?.startsWith("video/"),thumb=safeThumb(a)||thumbCache.get(a.id),cached=mediaCache.get(a.id);return '<div class="chat-media '+(video?"video-media":"image-media")+'" data-media-id="'+esc(a.id)+'" data-kind="'+(video?"video":"image")+'"><button type="button" class="media-tile" data-act="'+(video?"media-inline":"media-open")+'" data-val="'+esc(a.id)+'" aria-label="'+(video?"Play video":"Open image")+'">'+(thumb||(!video&&cached)?'<img src="'+esc(!video&&cached?cached.url:thumb)+'" alt="'+esc(a.name)+'" loading="lazy">':'<div class="media-placeholder">'+icon(video?"play":"link")+'</div>')+(video?'<span class="media-play">'+icon("play")+'</span>':"")+'<span class="media-tile-name">'+esc(a.name)+'</span></button><small class="inline-media-status" aria-live="polite"></small></div>'}
-function clearChatPrivate(){resetSyncHealth();fastEpoch++;fastLocks.clear();clearTimeout(sendSyncTimer);deletedChats.clear();pendingDeletes.clear();attendancePerson=attendanceMonth=attendanceDay="";attendanceCache.clear();attendanceLoading.clear();clockPending=null;historyIDs=new Set();remoteOlder={};historyLoading=false;syncSnapshot="";syncBaseline=null;lastFullSync=0;clearTimeout(receiptTimer);campus={};boardTab=0;hiddenChats=new Set();thumbCache.clear();brands=[];scheduled=[];receiptPending.clear();clearBatchDraft($("#chat-form"));presence={};annotationState=null;for(const item of outbox.values())if(item.files)item.aborted=true;chatIndexSource=null;historyChannel="";historyLimit=0;groups=[];stars.clear();calendarRules=[];typingNames=[];chatInfo=false;replyTo="";chatSearch="";clearTimeout(typingTimer);outbox.clear();for(const x of mediaCache.values())URL.revokeObjectURL(x.url);mediaCache.clear();mediaRequests.clear();autoMediaObserver?.disconnect()}
+function clearChatPrivate(){for(const n of notifications)if(n.route?.messageId)window.nativeDismissNotification?.(n.route.messageId);resetSyncHealth();fastEpoch++;fastLocks.clear();clearTimeout(sendSyncTimer);deletedChats.clear();pendingDeletes.clear();attendancePerson=attendanceMonth=attendanceDay="";attendanceCache.clear();attendanceLoading.clear();clockPending=null;historyIDs=new Set();remoteOlder={};historyLoading=false;syncSnapshot="";syncBaseline=null;lastFullSync=0;clearTimeout(receiptTimer);campus={};boardTab=0;hiddenChats=new Set();thumbCache.clear();brands=[];scheduled=[];receiptPending.clear();clearBatchDraft($("#chat-form"));presence={};annotationState=null;for(const item of outbox.values())if(item.files)item.aborted=true;chatIndexSource=null;historyChannel="";historyLimit=0;groups=[];stars.clear();calendarRules=[];typingNames=[];chatInfo=false;replyTo="";chatSearch="";clearTimeout(typingTimer);outbox.clear();for(const x of mediaCache.values())URL.revokeObjectURL(x.url);mediaCache.clear();mediaRequests.clear();autoMediaObserver?.disconnect()}
 function cacheMedia(id,blob){
  if(mediaCache.has(id)){URL.revokeObjectURL(mediaCache.get(id).url);mediaCache.delete(id)}
  let size=[...mediaCache.values()].reduce((n,x)=>n+x.blob.size,0);
@@ -1194,7 +1281,7 @@ function observeChatMedia(){
  });
 }
 async function playInline(tile){if(!tile)return;let a=findAttachment(tile.dataset.mediaId),label=tile.querySelector(".inline-media-status");if(!a)return;if(tile.querySelector("video"))return;label.textContent="Loading video…";try{if(a.size<=LARGE_PREVIEW)await loadMediaBlob(a);if(!tile.isConnected)return;let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";v.src=a.size>LARGE_PREVIEW?mediaURL(a):mediaCache.get(a.id).url;if(safeThumb(a))v.poster=safeThumb(a);v.onerror=()=>label.textContent="This device cannot play this video format.";tile.querySelector(".media-tile")?.replaceWith(v);label.textContent="";v.play()?.catch(()=>{});if(supportsV10()){const b=document.createElement("button");b.className="button small";b.textContent="Video feedback";b.onclick=()=>videoFeedback(a.id,v.currentTime);tile.append(b)}}catch(e){if(tile.isConnected)label.textContent="Could not load. Tap to retry."}}
-async function viewMedia(id){let a=findAttachment(id);if(a?.mime==="application/octet-stream")return downloadMedia(id);if(!a||!MEDIA_TYPES.includes(a.mime))throw Error("Attachment not found.");modal(titlebar(a.name)+'<div class="callout" id="media-loading">Loading attachment…</div>',true);let marker=$("#media-loading");try{const large=a.size>LARGE_PREVIEW;let blob=large?null:await loadMediaBlob(a);if(!marker?.isConnected)return;if(blob)mediaPreviewURL=URL.createObjectURL(blob);marker.replaceChildren();marker.className="media-viewer";const el=document.createElement(a.mime.startsWith("image/")?"img":"video");el.src=large?mediaURL(a):mediaPreviewURL;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;el.preload="metadata"}else el.alt=a.name;el.onerror=()=>{if(marker.isConnected)marker.textContent="This device cannot display this media format."};marker.append(el);if(supportsV08()){const dl=document.createElement("button");dl.className="button";dl.dataset.act="media-download";dl.dataset.val=a.id;dl.textContent="Download original";marker.append(dl);if(supportsV09()&&a.mime.startsWith("image/")&&a.size<=LARGE_PREVIEW){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="annotation-open";ab.dataset.val=a.id;ab.textContent="Annotate image";marker.append(ab)}}}catch(e){if(marker?.isConnected)marker.textContent=e.message}}
+async function viewMedia(id){let a=findAttachment(id);if(a?.mime==="application/octet-stream")return downloadMedia(id);if(!a||!MEDIA_TYPES.includes(a.mime))throw Error("Attachment not found.");modal(titlebar(a.name)+'<div class="callout" id="media-loading">Loading attachment…</div>',true);let marker=$("#media-loading");try{const large=a.size>LARGE_PREVIEW;let blob=large?null:await loadMediaBlob(a);if(!marker?.isConnected)return;if(blob)mediaPreviewURL=URL.createObjectURL(blob);marker.replaceChildren();marker.className="media-viewer";const el=document.createElement(a.mime.startsWith("image/")?"img":"video");el.src=large?mediaURL(a):mediaPreviewURL;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;el.preload="metadata"}else el.alt=a.name;el.onerror=()=>{if(marker.isConnected)marker.textContent="This device cannot display this media format."};marker.append(el);if(supportsV08()){const dl=document.createElement("button");dl.className="button";dl.dataset.act="media-download";dl.dataset.val=a.id;dl.textContent="Download original";marker.append(dl);const source=messages.find(m=>!m.deleted&&messageChannel(m)===chatWith&&attachmentsOf(m).some(x=>x.id===a.id));if(supportsV10()&&source&&/^(image|video)\//.test(a.mime)){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="feedback-create";ab.dataset.val=source.id;ab.dataset.asset=a.id;ab.textContent="Add annotations / comments";marker.append(ab)}else if(supportsV09()&&a.mime.startsWith("image/")&&a.size<=LARGE_PREVIEW){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="annotation-open";ab.dataset.val=a.id;ab.textContent="Annotate image";marker.append(ab)}}}catch(e){if(marker?.isConnected)marker.textContent=e.message}}
 function queriesHome(){if(!supportsV06())return '<div class="section-head"><h2>Queries</h2></div><div class="blank">Update the Google backend to enable task queries and attachments.</div>';let pending=queries.filter(q=>q.status==="Pending").length,list=queries.filter(q=>queryFilter==="All"||q.status===queryFilter);return '<div class="section-head between"><div><h2>Queries</h2><p class="sub">'+pending+' pending · Questions about assigned work</p></div><button class="button primary small" data-act="query-new">'+icon("plus")+' New query</button></div><div class="tabs query-tabs">'+["Pending","Resolved","All"].map(x=>'<button class="chip '+(x===queryFilter?"active":"")+'" data-act="query-filter" data-val="'+x+'">'+x+'</button>').join("")+'</div><div class="query-list">'+(list.length?list.map(q=>'<button class="query-card" data-act="query-open" data-val="'+esc(q.id)+'"><div><b>'+esc(q.task_title)+'</b><small>'+esc(q.author)+(q.brand?" · "+esc(q.brand):"")+'</small><p>'+esc(q.body||q.attachment?.name||"Attachment")+'</p></div><span class="query-status">'+esc(q.status)+'</span></button>').join(""):'<div class="blank">No '+(queryFilter==="All"?"":queryFilter.toLowerCase()+" ")+'queries</div>')+'</div>'}
 function queryTasks(){return taskOrder(tasks.filter(t=>canUpdate(t)))}
 function queryTaskOptions(list){return list.length?'<option value="">Choose a task</option>'+list.map(t=>'<option value="'+esc(t.id)+'">'+esc((t.brand?t.brand+" · ":"")+t.title+" · "+statusLabel(t.status))+'</option>').join(""):'<option value="">No tasks available</option>'}
@@ -1237,7 +1324,7 @@ async function sendQuery(packet){
  })
 }
 const dateKey=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-function calendarLabel(x){return x.kind==="leave"?x.author+" · Leave":x.title+(x.time?" · "+x.time+" IST · "+x.assigned:"")}
+function calendarLabel(x){return x.kind==="leave"?x.author+" · Leave":x.title+(x.time?" · "+formatClock12(x.time)+" IST"+(x.assigned?" · "+x.assigned:""):"")}
 function calendarClass(x){return x.kind==="holiday"?"holiday":x.kind==="closure"?"closure":x.status.toLowerCase()}
 function calendarPage(){
  if(!supportsV07())return '<div class="heading"><h1>Calendar</h1><p>Office holidays and leave requests</p></div><div class="blank">Your admin needs to deploy workspace backend v0.7 before using the calendar.</div>';
@@ -1273,6 +1360,7 @@ async function deliverNotification(n){
  let foreground=!document.hidden;
  // In the browser, display immediately without waiting for a host bridge call.
  if(!browserMode)try{if(window.nativeForeground)foreground=await window.nativeForeground()}catch{}
+ if(n.route?.messageId&&!notifications.some(x=>x.id===n.id))return;
  if(foreground){toast(n);playNotificationSound();return}
  if(window.nativeNotify)try{await window.nativeNotify(n.title,n.body,JSON.stringify(n.route||{}),n.sender||"",safePhoto(member(n.sender||"").photo))}catch{}
 }
@@ -1339,14 +1427,14 @@ async function deleteConversation(channel,scope){
   if(cloud===session){pendingDeletes.delete(channel);activeWrites=Math.max(0,activeWrites-1);render();scheduleSendSync()}
  }
 }
-function messageMenu(id){const m=messages.find(x=>x.id===id&&!x.deleted);if(!m)throw Error("Message not available");const btn=(act,label)=>'<button class="button" data-act="'+act+'" data-val="'+esc(id)+'">'+label+'</button>';modal(titlebar("Message actions")+'<div class="message-action-list">'+(supportsV09()?btn("reaction-menu","React"):"")+btn("message-reply","Reply")+btn("message-forward","Forward")+btn("message-star",stars.has(id)?"Unstar":"Star message")+btn("message-pin",m.pinned?"Unpin":"Pin message")+btn("delete-for-me","Delete for me")+(m.sender===me()?btn("message-edit","Edit message")+btn("message-delete","Delete for everyone"):"")+'</div>',true)}
+function messageMenu(id){const m=messages.find(x=>x.id===id&&!x.deleted);if(!m)throw Error("Message not available");const btn=(act,label)=>'<button class="button" data-act="'+act+'" data-val="'+esc(id)+'">'+label+'</button>';modal(titlebar("Message actions")+'<div class="message-action-list">'+(supportsV09()?btn("reaction-menu","React"):"")+feedbackMenuHTML(m)+btn("message-reply","Reply")+btn("message-forward","Forward")+btn("message-star",stars.has(id)?"Unstar":"Star message")+btn("message-pin",m.pinned?"Unpin":"Pin message")+btn("delete-for-me","Delete for me")+(m.sender===me()?btn("message-edit","Edit message")+btn("message-delete","Delete for everyone"):"")+'</div>',true)}
 function messageEdit(id){const m=messages.find(x=>x.id===id&&x.sender===me()&&!x.deleted);if(!m)throw Error("Cannot edit this message");modal(titlebar("Edit message")+'<form id="message-edit-form" data-id="'+esc(id)+'"><div class="field"><textarea name="body" maxlength="4000">'+esc(m.body)+'</textarea></div><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">Save changes</button></div></form>',true)}
 function forwardForm(id){modal(titlebar("Forward message")+'<form id="message-forward-form" data-id="'+esc(id)+'"><div class="field"><label>Select conversations</label><input id="forward-search" placeholder="Search people or groups" autocomplete="off"></div><div class="forward-grid">'+channels().map(n=>'<label class="forward-contact" data-name="'+esc(channelName(n).toLowerCase())+'"><input type="checkbox" name="recipient" value="'+esc(n)+'">'+channelAvatar(n)+'<span>'+esc(channelName(n))+'</span></label>').join("")+'</div><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">Forward</button></div></form>',true)}
 function groupForm(g){if(!isAdmin())throw Error("Only admins can manage groups.");if(!supportsV08())throw Error("Update the backend first");if(g&&!g.members.includes(me()))throw Error("Only the group admin can edit members");modal(titlebar(g?"Edit client group":"Create client group")+'<form id="group-form" data-id="'+esc(g?.id||"")+'"><div class="field"><label>Group name</label><input name="name" maxlength="80" required value="'+esc(g?.name||"")+'" placeholder="Client or brand"></div><div class="field"><label>Description</label><textarea name="description" maxlength="300">'+esc(g?.description||"")+'</textarea></div><div class="field"><label>Full group logo (optional)</label><input name="photo" type="file" accept="image/jpeg,image/png,image/webp"></div><div class="field"><label>Members</label><div class="assigns">'+employees.filter(p=>p.name!==me()).map(p=>'<label class="assign"><input type="checkbox" name="member" value="'+esc(p.name)+'" '+(g?.members.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini")+esc(p.name)+'</label>').join("")+'</div></div><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">Save group</button></div></form>',true)}
 function resultRows(items){return items.length?items.map(m=>'<button class="search-message-row" data-act="jump-message" data-val="'+esc(m.id)+'"><div><b>'+esc(channelName(messageChannel(m)))+' · '+esc(m.sender)+'</b><small>'+esc((m.body||m.attachment?.name||"Attachment").slice(0,200))+'</small></div><span class="sub">'+formatDate(m.created_at)+'</span></button>').join(""):'<div class="blank">No matching messages</div>'}
 function searchModal(starred,current=false){modal(titlebar(starred?"Starred messages":current?"Search "+channelName(chatWith):"Search all conversations")+'<div class="field"><input id="chat-search-input" data-current="'+(current?"yes":"no")+'" data-starred="'+(starred?"yes":"no")+'" placeholder="Search messages, names and files"></div><div id="chat-search-results" class="chat-search-results">'+searchResults("",starred,current)+'</div>',true);$("#chat-search-input")?.focus()}
 function searchResults(q,starred,current=false){q=q.trim().toLowerCase();return resultRows(messages.filter(m=>!m.deleted&&(!starred||stars.has(m.id))&&(!current||messageChannel(m)===chatWith)&&[m.body,m.sender,attachmentNames(m),channelName(messageChannel(m))].join(" ").toLowerCase().includes(q)).slice(0,100))}
-async function jumpMessage(id){let m=messages.find(x=>x.id===id);if(!m){if(activeWrites)return toast("Syncing changes. Try again shortly.");const session=cloud,epoch=fastEpoch;const result=await googleCall({action:"messageSearch",id});if(cloud!==session||epoch!==fastEpoch)return;m=result.messages[0];if(!m)throw Error("Message unavailable");if(historyIDs.size>=1800)throw Error("Refresh the website before loading more history");historyIDs.add(m.id);seenIDs.add(m.id);messages=[m,...messages];googleRevision=null;scheduleSendSync()}closeModal();chatWith=messageChannel(m);chatInfo=false;mobileChatOpen=true;page="Chat";historyChannel=chatWith;const all=thread(chatWith);historyLimit=Math.max(historyBatch(),historyChannel===renderedChannel?historyLimit:0,all.length-all.findIndex(x=>x.id===id));render();requestAnimationFrame(()=>{const el=document.querySelector('[data-message-id="'+id+'"]');if(el){el.scrollIntoView?.({block:"center",behavior:"smooth"});el.classList.add("jump-highlight");setTimeout(()=>el.classList.remove("jump-highlight"),2200)}})}
+async function jumpMessage(id){let m=messages.find(x=>x.id===id);if(!m){if(activeWrites)return toast("Syncing changes. Try again shortly.");const session=cloud,epoch=fastEpoch;const result=await googleCall({action:"messageSearch",id});if(cloud!==session||epoch!==fastEpoch)return;m=result.messages[0];if(!m)throw Error("Message unavailable");if(historyIDs.size>=1800)throw Error("Refresh the website before loading more history");historyIDs.add(m.id);seenIDs.add(m.id);messages=[m,...messages];googleRevision=null;scheduleSendSync()}closeModal();chatWith=messageChannel(m);chatInfo=false;mobileChatOpen=true;page="Chat";historyChannel=chatWith;const all=thread(chatWith);historyLimit=Math.max(historyBatch(),historyChannel===renderedChannel?historyLimit:0,all.length-all.findIndex(x=>x.id===id));render();requestAnimationFrame(()=>{const el=document.querySelector('[data-message-id="'+id+'"]');if(el){el.scrollIntoView?.({block:"center",behavior:"instant"});queueReceipts();el.classList.add("jump-highlight");setTimeout(()=>el.classList.remove("jump-highlight"),2200)}})}
 function infoHTML(){
  if(!supportsV08())return "";const g=groupFor(chatWith),items=thread(chatWith).filter(m=>!m.deleted&&(!infoSearch||[m.body,attachmentNames(m),m.sender].join(" ").toLowerCase().includes(infoSearch.toLowerCase()))),tabs=["Overview","Media","Links","Starred"];let body="";
  if(infoTab==="Overview"){const names=g?g.members:chatWith==="Team"?employees.map(x=>x.name):[chatWith];body='<div class="info-profile">'+profileLogo(g)+'<h2>'+esc(channelName(chatWith))+'</h2>'+(g?.description?'<p>'+esc(g.description)+'</p>':"")+(g&&isAdmin()&&(!g.admin||g.admin===me())?'<button class="button small" data-act="group-edit" data-val="'+esc(g.id)+'">Manage group</button>':"")+'</div><div class="info-members">'+names.map(n=>'<div class="row">'+avatar(n,"mini")+'<span>'+esc(n)+'</span>'+(g?.admin===n?'<span class="mini-role">Group admin</span>':"")+'</div>').join("")+'</div>'}
@@ -1445,20 +1533,23 @@ function scheduleList(){if(!supportsV10())return toast("Update backend first");m
 function scheduleEditor(id){if(!supportsV10())return toast("Update backend first");const r=scheduled.find(x=>x.id===id),d=new Date(r?.at||Date.now()+3600000),local=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);modal(titlebar("Schedule message")+'<form id="v10-schedule-form" data-id="'+esc(id||uid())+'"><div class="field"><label>Conversation</label><select name="recipient">'+channels().map(n=>'<option value="'+esc(n)+'" '+(n===(r?.recipient||chatWith)?"selected":"")+'>'+esc(channelName(n))+'</option>').join("")+'</select></div><div class="field"><label>Message</label><textarea required name="body" maxlength="4000">'+esc(r?.body||$("#chat-form textarea[name=body]")?.value||"")+'</textarea></div><div class="field"><label>Send time (local)</label><input type="datetime-local" name="at" required value="'+local+'"></div><p class="sub">Server checks once per minute; delivery may be delayed by Google quotas.</p><button class="button primary">Schedule</button></form>',true)}
 const receiptPending=new Set();
 function queueReceipts(){
- if(!supportsV10()||receiptRunning)return;
- clearTimeout(receiptTimer);const session=cloud;
+ if(!supportsV10())return;
+ const visible=visibleMessages();for(const m of messages)if(page==="Chat"&&(!isMobile||mobileChatOpen)&&messageChannel(m)===chatWith&&visible.has(m.id)&&!m.deleted&&m.sender!==me()&&!(m.seen_by||[]).includes(me()))receiptPending.add(m.id);
+ pruneReadMessageNotifications([...receiptPending]);if(receiptPending.size){badgeRefresh();if(page==="Chat")updateHTML($(".chat-left"),contactHTML())}
+ if(receiptRunning)return;clearTimeout(receiptTimer);const session=cloud;
  receiptTimer=setTimeout(async()=>{
  if(session!==cloud||receiptRunning||!started)return;if(activeWrites){queueReceipts();return}receiptRunning=true;
  try{
-  const visibleIds=visibleMessages(),list=messages.filter(m=>!m.deleted&&m.sender!==me()),seen=list.filter(m=>visibleIds.has(m.id)&&page==="Chat"&&!document.hidden&&messageChannel(m)===chatWith&&(!isMobile||mobileChatOpen)&&!(m.seen_by||[]).includes(me())).map(m=>m.id).slice(0,100);
+  const visibleIds=visibleMessages(),list=messages.filter(m=>!m.deleted&&m.sender!==me()),seen=list.filter(m=>(receiptPending.has(m.id)||(page==="Chat"&&(!isMobile||mobileChatOpen)&&messageChannel(m)===chatWith&&visibleIds.has(m.id)))&&!(m.seen_by||[]).includes(me())).map(m=>m.id).slice(0,100);
+  for(const id of seen)receiptPending.add(id);pruneReadMessageNotifications(seen);badgeRefresh();
   const selected=new Set(seen),delivered=list.filter(m=>!selected.has(m.id)&&!(m.delivered_to||[]).includes(me())).map(m=>m.id).slice(0,100);
   if(!seen.length&&!delivered.length)return;
   await googleCall({action:"receipt",op:"combined",seen,delivered});
-  if(session!==cloud)return;const deliveredSet=new Set([...seen,...delivered]);
+  if(session!==cloud)return;for(const id of seen)receiptPending.delete(id);const deliveredSet=new Set([...seen,...delivered]);
   for(const m of messages)if(deliveredSet.has(m.id)){m.delivered_to=[...new Set([...(m.delivered_to||[]),me()])];if(selected.has(m.id))m.seen_by=[...new Set([...(m.seen_by||[]),me()])]}
   badgeRefresh();if(page==="Chat")refreshChat();
- }catch{}finally{receiptRunning=false}
- },250)
+ }catch{}finally{receiptRunning=false;if(receiptPending.size&&session===cloud)setTimeout(queueReceipts,750)}
+ },120)
 }
 function receiptHTML(m){if(!supportsV10()||m.sender!==me()||m.deleted||m.delivery)return "";let seen=m.seen_by?.length,del=m.delivered_to?.length;return '<span class="receipt '+(seen?"seen":"")+'" title="'+(seen?"Seen by "+esc(m.seen_by.join(", ")):del?"Delivered to "+esc(m.delivered_to.join(", ")):"Sent to server")+'"> '+(seen||del?"✓✓":"✓")+'</span>'}
 function linkPreviewHTML(body){const match=String(body||"").match(/https?:\/\/[^\s<>]+/);if(!match)return "";try{const u=new URL(match[0]);return externalLinkHTML(u.href,"v10-link-preview",'<b>'+esc(u.hostname)+'</b><small>'+esc(u.pathname.slice(0,100))+'</small>Open website ↗')}catch{return ""}}
@@ -1569,7 +1660,7 @@ function clockPanel(){
  return '<section class="cpClock panel"><div class="clock-info"><span class="clock-mark">'+icon("clock")+'</span><div><div class="clock-label"><span class="clock-dot '+(working?"live":"")+'"></span>'+(working?"Clocked in":"Clocked out")+'</div><small class="sub">'+(shift?(working?"Started ":"Last shift ended ")+esc(new Date(shift.end||shift.start).toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})):"Ready when you are")+'</small></div></div><div class="clock-elapsed"><small>'+ (working?"Current shift":"Last shift")+'</small><strong data-clock-start="'+esc(shift?.start||"")+'" data-clock-end="'+esc(shift?.end||"")+'">'+shiftDuration(shift)+'</strong></div><div class="clock-actions">'+(clockPending?'<button class="button small primary" disabled>Saving…</button>':cp(working?"out":"in",icon(working?"logout":"clock")+" "+(working?"Clock out":"Clock in"),working?shift.id:"","primary"))+cp("history","My shifts")+(isAdmin()?cp("team-attendance","Team attendance"):"")+'</div></section>'
 }
 function eventInputs(kind){
- return kind!=="event"?"":'<div class="formgrid"><label>Time (IST)<input name="time" type="time" required></label><label>Assign to<select name="assigned" required>'+employees.map(x=>'<option '+(x.name===me()?'selected':'')+'>'+esc(x.name)+'</option>').join("")+'</select></label></div>'
+ return !["event","meeting"].includes(kind)?"":'<div class="formgrid"><label>Time (IST)<input name="time" type="time" required></label>'+(kind==="event"?'<label>Assign to<select name="assigned" required>'+employees.map(x=>'<option '+(x.name===me()?'selected':'')+'>'+esc(x.name)+'</option>').join("")+'</select></label>':"")+'</div>' 
 }
 function birthdayDate(day,year){
  if(typeof day!=="string"||!/^\d{2}-\d{2}$/.test(day))return "";
@@ -1627,7 +1718,7 @@ function pinMenu(id){
  modal(titlebar("Pin message for")+'<div class="message-action-list">'+Object.entries({week:"7 days",month:"1 month",year:"1 year",forever:"Lifetime"}).map(([k,v])=>cp("pin",v,id+"|"+k)).join("")+'</div>',true)
 }
 function countBadge(n){
- const amount=messages.filter(m=>!m.deleted&&m.sender!==me()&&!hiddenChats.has(messageChannel(m))&&(!n||messageChannel(m)===n)&&!(m.seen_by||[]).includes(me())).length
+ const amount=messages.filter(m=>!m.deleted&&m.sender!==me()&&!hiddenChats.has(messageChannel(m))&&(!n||messageChannel(m)===n)&&!(m.seen_by||[]).includes(me())&&!receiptPending.has(m.id)).length
  return amount?'<span class="cpUnread" aria-label="'+amount+' unread">'+amount+'</span>':""
 }
 function badgeRefresh(){const b=$('.nav [data-val="Chat"]');if(b){b.querySelector(".cpUnread")?.remove();b.insertAdjacentHTML("beforeend",countBadge())}}
@@ -1988,13 +2079,35 @@ function animateCampusTheme(mode){
 // Native form elements remain the submission source of truth. The accessible
 // Campus controls replace their desktop browser menus, including date and time.
 let campusPicker=null;
+function clockParts(value){
+ const match=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(value||"");
+ const h=match?Number(match[1]):9;
+ return {hour:h%12||12,minute:match?Number(match[2]):0,period:h>=12?"PM":"AM"};
+}
+function clock24(hour,minute,period){
+ if(!Number.isInteger(hour)||hour<1||hour>12||!Number.isInteger(minute)||minute<0||minute>59||!["AM","PM"].includes(period))return "";
+ return String(hour%12+(period==="PM"?12:0)).padStart(2,"0")+":"+String(minute).padStart(2,"0");
+}
+function formatClock12(value){
+ const p=clockParts(value);return p.hour+":"+String(p.minute).padStart(2,"0")+" "+p.period;
+}
+const clockWheelValues={hour:Array.from({length:12},(_,i)=>i+1),minute:Array.from({length:60},(_,i)=>i),period:["AM","PM"]};
+function clockPickerHTML(value){
+ const p=clockParts(value);
+ return '<div class="clock-picker"><div class="clock-picker-summary"><div class="clock-picker-readout" aria-live="polite">'+formatClock12(value)+'</div></div><div class="clock-wheels">'+Object.entries(clockWheelValues).map(([key,values])=>'<div><div class="clock-picker-label">'+({hour:"Hour",minute:"Minute",period:"AM / PM"}[key])+'</div><div class="clock-wheel" data-wheel="'+key+'" aria-label="'+key+'">'+values.map(n=>'<button type="button" data-clock-'+key+'="'+n+'" aria-pressed="'+(p[key]===n)+'">'+(key==="minute"?String(n).padStart(2,"0"):n)+'</button>').join("")+'</div></div>').join("")+'</div><button type="button" class="button primary picker-apply" data-cal="apply">Apply time</button></div>';
+}
+function clockWheelTime(pop,fallback){
+ const p=clockParts(fallback);
+ for(const w of pop.querySelectorAll("[data-wheel]")){const key=w.dataset.wheel,values=clockWheelValues[key];p[key]=values[Math.max(0,Math.min(values.length-1,Math.round(w.scrollTop/42)))]}
+ return clock24(p.hour,p.minute,p.period);
+}
 function controlLabel(el){
  const value=el.value,type=el.type;if(el.tagName==="SELECT")return el.selectedOptions[0]?.textContent||"Select an option";
  if(!value)return ({date:"Choose date",month:"Choose month",time:"Choose time","datetime-local":"Choose date and time"})[type];
- if(type==="time")return value;
+ if(type==="time")return formatClock12(value);
  const d=new Date((type==="month"?value+"-01":value)+(type==="datetime-local"?"":"T12:00:00"));
  if(!Number.isFinite(+d))return value;
- return d.toLocaleDateString("en-IN",type==="month"?{month:"long",year:"numeric"}:{day:"numeric",month:"short",year:"numeric"})+(type==="datetime-local"?" · "+value.split("T")[1]:"")
+ return d.toLocaleDateString("en-IN",type==="month"?{month:"long",year:"numeric"}:{day:"numeric",month:"short",year:"numeric"})+(type==="datetime-local"?" · "+formatClock12(value.split("T")[1]):"")
 }
 function enhanceCampusControls(){
  if(!document.body)return;
@@ -2019,10 +2132,10 @@ function closeCampusPicker(focus=false){
 }
 function placeCampusPicker(){
  if(!campusPicker)return;
- const {pop,button}=campusPicker,r=button.getBoundingClientRect(),width=Math.min(innerWidth-24,Math.max(r.width,pop.classList.contains("calendar-picker")?280:200));
+ const {pop,button}=campusPicker,r=button.getBoundingClientRect(),width=Math.min(innerWidth-24,Math.max(r.width,pop.classList.contains("clock-enabled")?340:pop.classList.contains("calendar-picker")?280:200));
  pop.style.width=width+"px";pop.style.left=Math.max(12,Math.min(r.left,innerWidth-width-12))+"px";
  const height=Math.min(pop.scrollHeight+4,Math.max(130,innerHeight-28));
- const below=innerHeight-r.bottom-12,above=r.top-12,space=below>=Math.min(height,260)||below>=above?below:above;
+ const below=innerHeight-r.bottom-12,above=r.top-12,space=below>=height||below>=above?below:above;
  pop.style.maxHeight=Math.max(110,Math.min(height,space))+"px";
  pop.style.top=(space===below?r.bottom+6:Math.max(8,r.top-Math.min(height,space)-6))+"px";
 }
@@ -2033,7 +2146,7 @@ function commitCampusControl(value){
 }
 function openCampusPicker(el,button){
  closeCampusPicker();
- const pop=document.createElement("div");pop.className="campus-picker"+(el.tagName==="SELECT"?"":" calendar-picker");pop.setAttribute("role",el.tagName==="SELECT"?"listbox":"dialog");pop.setAttribute("aria-label",button.getAttribute("aria-label"));
+ const pop=document.createElement("div");pop.className="campus-picker"+(el.tagName==="SELECT"?"":" calendar-picker");if(["time","datetime-local"].includes(el.type))pop.classList.add("clock-enabled");pop.setAttribute("role",el.tagName==="SELECT"?"listbox":"dialog");pop.setAttribute("aria-label",button.getAttribute("aria-label"));
  document.body.append(pop);button.setAttribute("aria-expanded","true");
  const date=new Date((el.value||addDays(0)).slice(0,10)+(el.type==="month"?"-01":"")+"T12:00:00"),base=Number.isFinite(+date)?date:new Date();
  campusPicker={el,button,pop,year:base.getFullYear(),month:base.getMonth(),chosen:el.value.slice(0,10)||addDays(0),time:el.type==="time"?el.value||"09:00":el.value.split("T")[1]||"09:00"};
@@ -2041,13 +2154,13 @@ function openCampusPicker(el,button){
   pop.innerHTML=[...el.options].map((o,i)=>'<button type="button" role="option" data-choice="'+i+'" aria-selected="'+o.selected+'" '+(o.disabled||o.parentElement.disabled?"disabled":"")+'><span>'+esc(o.textContent)+'</span>'+(o.selected?icon("check"):"")+'</button>').join("");
   pop.addEventListener("click",e=>{const b=e.target.closest("[data-choice]");if(b)commitCampusControl(el.options[Number(b.dataset.choice)].value)});
  }else renderCampusCalendar();
- placeCampusPicker();(pop.querySelector('[aria-selected=true]:not([disabled])')||pop.querySelector("button:not([disabled]),input"))?.focus();
+ placeCampusPicker();(pop.querySelector('[aria-selected=true]:not([disabled])')||pop.querySelector('[aria-pressed=true]')||pop.querySelector("button:not([disabled]),input"))?.focus({preventScroll:true});
 }
 function renderCampusCalendar(){
  const p=campusPicker;if(!p)return;const {pop,el,year,month}=p,type=el.type,monthKey=year+"-"+String(month+1).padStart(2,"0");
  const format=new Date(year,month,1).toLocaleDateString("en-IN",{month:"long",year:"numeric"});
  const header='<div class="picker-heading"><button type="button" data-cal="prev" aria-label="Previous '+(type==="month"?"year":"month")+'">'+icon("left")+'</button><b>'+(type==="month"?year:format)+'</b><button type="button" data-cal="next" aria-label="Next '+(type==="month"?"year":"month")+'">'+icon("arrow")+'</button></div>';
- const time='<div class="picker-time"><label>Hour<input type="number" data-hour min="0" max="23" value="'+Number(p.time.split(":")[0])+'"></label><span>:</span><label>Minute<input type="number" data-minute min="0" max="59" value="'+Number(p.time.split(":")[1])+'"></label></div><button type="button" class="button primary picker-apply" data-cal="apply">Apply time</button>';
+ const time=clockPickerHTML(p.time);
  if(type==="time"){pop.innerHTML=time}
  else if(type==="month"){
   pop.innerHTML=header+'<div class="picker-months">'+Array.from({length:12},(_,i)=>{const key=year+"-"+String(i+1).padStart(2,"0");return '<button type="button" data-date="'+key+'" aria-selected="'+(el.value===key)+'">'+new Date(year,i,1).toLocaleDateString("en-IN",{month:"short"})+'</button>'}).join("")+'</div>';
@@ -2058,18 +2171,33 @@ function renderCampusCalendar(){
  if(!el.required)pop.insertAdjacentHTML("beforeend",'<button type="button" data-cal="clear" class="picker-clear">Clear</button>');
  pop.onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
-  if(b.dataset.date){if(type==="datetime-local"){p.chosen=b.dataset.date;renderCampusCalendar()}else commitCampusControl(b.dataset.date);return}
+  if(b.hasAttribute("data-clock-hour")||b.hasAttribute("data-clock-minute")||b.hasAttribute("data-clock-period")){
+   const current=clockParts(clockWheelTime(pop,p.time));
+   p.time=clock24(b.dataset.clockHour?Number(b.dataset.clockHour):current.hour,b.dataset.clockMinute!==undefined?Number(b.dataset.clockMinute):current.minute,b.dataset.clockPeriod||current.period);
+   syncClockPicker(pop,p.time,true);return;
+  }
+  if(b.dataset.date){if(type==="datetime-local"){p.chosen=b.dataset.date;renderCampusCalendar();pop.querySelector('[data-date="'+p.chosen+'"]')?.focus()}else commitCampusControl(b.dataset.date);return}
   const command=b.dataset.cal;
   if(command==="prev"||command==="next"){
    const d=new Date(p.year,p.month+(type==="month"?0:command==="prev"?-1:1),1);p.year=d.getFullYear()+(type==="month"?(command==="prev"?-1:1):0);p.month=d.getMonth();renderCampusCalendar();placeCampusPicker();pop.querySelector('[data-cal="'+command+'"]')?.focus()
   }else if(command==="clear")commitCampusControl("");
   else if(command==="apply"){
-   const h=pop.querySelector("[data-hour]"),m=pop.querySelector("[data-minute]");
-   if(!h.value||!m.value||!h.checkValidity()||!m.checkValidity()){toast("Choose an hour from 0–23 and minute from 0–59");return}
-   const value=String(+h.value).padStart(2,"0")+":"+String(+m.value).padStart(2,"0");commitCampusControl(type==="time"?value:p.chosen+"T"+value)
+   const value=clockWheelTime(pop,p.time);
+   commitCampusControl(type==="time"?value:p.chosen+"T"+value)
   }
  };
- pop.oninput=()=>{const h=pop.querySelector("[data-hour]"),m=pop.querySelector("[data-minute]");if(h?.value!==""&&m?.value!==""&&h?.checkValidity()&&m?.checkValidity())p.time=String(+h.value).padStart(2,"0")+":"+String(+m.value).padStart(2,"0")};
+ pop.oninput=null;
+ syncClockPicker(pop,p.time,true);
+ for(const w of pop.querySelectorAll("[data-wheel]")){
+  w.onscroll=()=>{if(campusPicker!==p)return;p.time=clockWheelTime(pop,p.time);syncClockPicker(pop,p.time,false)};
+  w.onkeydown=e=>{if(!["ArrowUp","ArrowDown","Home","End"].includes(e.key))return;e.preventDefault();const values=clockWheelValues[w.dataset.wheel],i=Math.round(w.scrollTop/42);w.scrollTop=42*Math.max(0,Math.min(values.length-1,e.key==="Home"?0:e.key==="End"?values.length-1:i+(e.key==="ArrowUp"?-1:1)));p.time=clockWheelTime(pop,p.time);syncClockPicker(pop,p.time,false);w.children[Math.round(w.scrollTop/42)]?.focus({preventScroll:true})};
+ }
+}
+function syncClockPicker(pop,value,scroll){
+ const p=clockParts(value),readout=pop.querySelector(".clock-picker-readout");
+ if(readout)readout.textContent=formatClock12(value);
+ for(const b of pop.querySelectorAll("[data-clock-hour],[data-clock-minute],[data-clock-period]"))b.setAttribute("aria-pressed",String(b.dataset.clockHour!==undefined?Number(b.dataset.clockHour)===p.hour:b.dataset.clockMinute!==undefined?Number(b.dataset.clockMinute)===p.minute:b.dataset.clockPeriod===p.period));
+ if(scroll)for(const w of pop.querySelectorAll("[data-wheel]"))w.scrollTop=clockWheelValues[w.dataset.wheel].indexOf(p[w.dataset.wheel])*42;
 }
 if(typeof MutationObserver!=="undefined"&&document.body){
  let pending=false;
@@ -2081,8 +2209,9 @@ if(typeof MutationObserver!=="undefined"&&document.body){
   else if(["ArrowDown","ArrowUp","Home","End"].includes(e.key)&&campusPicker.el.tagName==="SELECT"){
    const opts=[...campusPicker.pop.querySelectorAll("button:not([disabled])")],i=opts.indexOf(document.activeElement);
    const next=e.key==="Home"?0:e.key==="End"?opts.length-1:Math.max(0,Math.min(opts.length-1,i+(e.key==="ArrowDown"?1:-1)));e.preventDefault();opts[next]?.focus()
-  }else if(e.key==="Tab")closeCampusPicker(false)
+  }else if(e.key==="Tab"&&campusPicker.el.tagName==="SELECT")closeCampusPicker(false)
  },true);
+ document.addEventListener("focusin",e=>{if(campusPicker&&!campusPicker.pop.contains(e.target)&&!campusPicker.button.contains(e.target))closeCampusPicker(false)});
  document.addEventListener("pointerdown",e=>{if(campusPicker&&!campusPicker.pop.contains(e.target)&&!campusPicker.button.contains(e.target))closeCampusPicker(false)},true);
  window.addEventListener("resize",()=>closeCampusPicker(false));
  document.addEventListener("scroll",e=>{if(campusPicker&&!campusPicker.pop.contains(e.target))closeCampusPicker(false)},true);
