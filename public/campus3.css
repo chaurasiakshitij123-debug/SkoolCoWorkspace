@@ -314,3 +314,15 @@ button:not(:disabled):active{filter:brightness(.91)}
 .feedback-marks .comment span{flex:1;overflow-wrap:anywhere;white-space:pre-wrap}
 .feedback-card{display:grid!important;text-align:left;gap:4px;max-width:100%;white-space:normal;margin:4px 0}
 .feedback-card small{overflow-wrap:anywhere}
+/* Unicode emoji picker: keep the composer and picker available together. */
+.emoji-picker{width:min(420px,calc(100% - 24px));max-height:min(470px,60vh);display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.emoji-picker-header,.emoji-tone-row{display:flex;gap:8px;align-items:center}
+.emoji-picker-header input{flex:1;min-width:0;width:100%;padding:8px 10px;border-radius:8px}
+.emoji-categories{display:flex;gap:3px;overflow-x:auto;flex-shrink:0;padding-bottom:3px}
+.emoji-categories button{font-size:19px;min-width:32px;padding:4px;border-radius:6px;flex-shrink:0}
+.emoji-categories button[aria-pressed=true]{background:#49b4ad29;outline:1px solid var(--cp-accent)}
+.emoji-tone-row label{color:var(--cp-muted);font-size:12px}
+.emoji-tone-row select{width:auto;min-width:0;padding:5px 8px;font-size:12px}
+.emoji-picker-items{overflow:auto;min-height:90px;max-height:300px;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));align-content:start;overscroll-behavior:contain}
+.emoji-picker-items .emoji-button{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+.emoji-empty{grid-column:1/-1;text-align:center;padding:20px}

@@ -148,9 +148,9 @@ test("sending one click starts transport and appends message before server ackno
 test("notification polling prioritizes visible pages and skips overlapping requests",()=>{
  let calls=0;const c=vm.createContext({started:true,cloud:{provider:"google"},cloudHealthy:true,document:{hidden:false},state:{prefs:{notifications:true}},page:"Home",syncing:false,historyLoading:false,activeWrites:0,lastSyncAttempt:0,pull:()=>calls++});
  vm.runInContext(slice("function workspacePollInterval(","let refreshing=null;"),c);
- assert.equal(c.workspacePollInterval(false,true,true,"Chat","google"),1000);
- assert.equal(c.workspacePollInterval(false,true,true,"Home","google"),1250);
- assert.equal(c.workspacePollInterval(true,true,true,"Home","google"),6000);
+ assert.equal(c.workspacePollInterval(false,true,true,"Chat","google"),500);
+ assert.equal(c.workspacePollInterval(false,true,true,"Home","google"),750);
+ assert.equal(c.workspacePollInterval(true,true,true,"Home","google"),1000);
  assert.equal(c.workspacePollInterval(true,true,false,"Home","google"),45000);
  c.workspacePollTick();assert.equal(calls,1);c.activeWrites=1;c.workspacePollTick();assert.equal(calls,1);c.activeWrites=0;c.syncing=true;c.workspacePollTick();assert.equal(calls,1);
 });
@@ -305,4 +305,38 @@ test("annotation rendering uses safe colors, rectangle and video timestamps",()=
  assert.match(c.annotationSVG({kind:"rectangle",points:[[.1,.2],[.5,.6]],color:"#2dd4bf"}),/<rect[^>]*stroke="#2dd4bf"/);
  assert.match(c.annotationSVG({kind:"note",points:[[.5,.5]],color:'" onclick="bad'}),/fill="#ff783f"/);
  assert.equal(c.feedbackTime(125.3),"2:05");
+});
+test("emoji catalog is complete for Unicode 15.1 and supports categories, search and variants",()=>{
+ const data=JSON.parse(fs.readFileSync(new URL("../public/emoji-data.json",import.meta.url),"utf8"));
+ assert.equal(data.version,"15.1");assert.equal(Object.values(data.groups).flat().length,3782);
+ const c=vm.createContext({reactionEmoji:[],document:{addEventListener(){}},localStorage:{getItem:()=>null,setItem(){}}});
+ vm.runInContext(slice("const composerEmoji=","function messageMediaHTML("),c);
+ assert.ok(c.emojiRows(data.groups,"Flags","","base",[]).some(x=>x[0]==="🇮🇳"));
+ assert.ok(c.emojiRows(data.groups,"People & Body","thumbs up","all",[]).some(x=>x[0]==="👍🏽"));
+ assert.ok(c.emojiRows(data.groups,"People & Body","","🏽",[]).some(x=>x[0]==="👍🏽"));
+ assert.ok(!c.emojiRows(data.groups,"People & Body","","base",[]).some(x=>x[0]==="👍🏽"));
+ assert.ok(c.emojiRows(data.groups,"Smileys & Emotion","shaking face","base",[]).some(x=>x[0]==="🫨"));
+});
+test("multiple emoji insertions preserve picker and caret",()=>{
+ const panel={hidden:false},field={value:"Hi ",selectionStart:3,selectionEnd:3,focus(){},setSelectionRange(a,b){this.selectionStart=a;this.selectionEnd=b},dispatchEvent(){this.events=(this.events||0)+1}};
+ const c=vm.createContext({reactionEmoji:[],document:{addEventListener(){}},localStorage:{getItem:()=>null,setItem(){}},$:s=>s.includes("textarea")?field:panel,Event:class{}});
+ vm.runInContext(slice("const composerEmoji=","function messageMediaHTML("),c);
+ c.insertEmoji("😀");c.insertEmoji("👍🏽");assert.equal(field.value,"Hi 😀👍🏽");assert.equal(panel.hidden,false);assert.equal(field.events,2);assert.equal(field.selectionStart,field.value.length);
+ assert.deepEqual([...c.recentEmojis()],["👍🏽","😀"]);
+});
+test("server-confirmed outbox message immediately shows a sent tick",()=>{
+ const c=vm.createContext({supportsV10:()=>true,me:()=>"Member",esc:x=>x});
+ vm.runInContext(slice("function receiptHTML(","function linkPreviewHTML("),c);
+ const m={sender:"Member",delivery:"sent"};
+ assert.match(c.receiptHTML(m),/✓<\/span>/);assert.equal(c.receiptHTML({...m,delivery:"sending"}),"");
+ assert.match(c.receiptHTML({...m,delivery:undefined,delivered_to:["Other"]}),/✓✓/);
+ assert.match(c.receiptHTML({...m,delivery:undefined,seen_by:["Other"]}),/receipt seen/);
+});
+test("delivery acknowledgements run during unrelated writes and are not postponed by polling",async()=>{
+ const tasks=[],requests=[],session={provider:"google"};
+ const c=vm.createContext({supportsV10:()=>true,visibleMessages:()=>new Set(["seen"]),page:"Chat",isMobile:false,mobileChatOpen:true,chatWith:"Team",messageChannel:()=>"Team",messages:[{id:"seen",sender:"Other"},{id:"delivered",sender:"Other"}],me:()=>"Member",pruneReadMessageNotifications(){},badgeRefresh(){},updateHTML(){},contactHTML:()=>"",$:()=>null,receiptRunning:false,receiptTimer:null,cloud:session,started:true,activeWrites:1,googleCall:async p=>{requests.push(p);return {ok:true}},refreshChat(){},setTimeout:fn=>{tasks.push(fn);return tasks.length}});
+ vm.runInContext(slice("const receiptPending=new Set();","function receiptHTML("),c);
+ c.queueReceipts();c.queueReceipts();assert.equal(tasks.length,1);await tasks.shift()();assert.equal(requests.length,1);
+ assert.deepEqual([...requests[0].seen],["seen"]);assert.deepEqual([...requests[0].delivered],["delivered"]);
+ assert.deepEqual([...c.messages[0].seen_by],["Member"]);assert.deepEqual([...c.messages[1].delivered_to],["Member"]);
 });

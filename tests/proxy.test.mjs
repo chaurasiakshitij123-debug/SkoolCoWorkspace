@@ -423,3 +423,26 @@ test("image and timestamped video feedback is private, idempotent and preserves 
   assert.equal((await call(store,c,{action:"media",op:"get",id:media,index:0})).code,"forbidden");
  }
 });
+test("lightweight sync probes skip full snapshots only for authenticated unchanged revisions",async()=>{
+ const store=new MemoryStore();let snapshots=0,probes=0;const original=store.snapshot.bind(store);store.snapshot=async()=>{snapshots++;return original()};store.metaVersion=async()=>{probes++;return store.data.version};
+ const a=await login(store,"palak"),b=await login(store,"kshitij");
+ const packet={action:"sync",clientVersion:8,featureVersion:10,delta:2,channel:"Kshitij"};
+ const first=await call(store,a,packet);assert.equal(first.ok,true);assert.ok(first.syncTicket);
+ const previous=snapshots,follow={...packet,revision:first.revision,snapshot:first.snapshot,syncTicket:first.syncTicket};
+ const fast=await call(store,a,follow);assert.equal(fast.probe,true);assert.equal(snapshots,previous);assert.equal(probes,1);
+ // A different account cannot reuse the first account's ticket.
+ const wrong=await call(store,b,follow);assert.equal(wrong.probe,undefined);assert.ok(snapshots>previous);
+ const fresh=await call(store,a,packet),next={...packet,revision:fresh.revision,snapshot:fresh.snapshot,syncTicket:fresh.syncTicket};
+ const msg=randomUUID();assert.equal((await call(store,b,{action:"mutate",table:"messages",method:"POST",row:{id:msg,recipient:"Palak",body:"Instant test"}})).ok,true);
+ const changed=await call(store,a,next);assert.notEqual(changed.probe,true);assert.ok((changed.messagePatch?.upsert||changed.messages).some(m=>m.id===msg));
+ assert.equal((await call(store,a,{action:"receipt",op:"combined",seen:[msg],delivered:[]})).ok,true);
+ const sender=await call(store,b,{...packet,channel:"Palak"});assert.ok(sender.messages.find(x=>x.id===msg).seen_by.includes("Palak"));
+ // Revocation increments the version, forcing fresh authorization.
+ const prior={...packet,channel:"Palak",revision:sender.revision,snapshot:sender.snapshot,syncTicket:sender.syncTicket};
+ assert.equal((await call(store,a,{action:"account",op:"suspend",username:"kshitij"})).ok,true);
+ const denied=await call(store,b,prior);assert.equal(denied.code,"unauthorized");
+});
+test("revision probe reads only version and initialized from the existing server-only table",async()=>{
+ let request;const store=new SupabaseStore({url:"https://xyz.supabase.co",key:"sb_secret_test",secret},async(url,opts)=>{request={url,opts};return Response.json([{version:42,initialized:true}])});
+ assert.equal(await store.metaVersion(),42);assert.match(request.url,/\/rest\/v1\/campus_meta_v1\?id=eq\.1&select=version,initialized$/);assert.equal(request.opts.headers.apikey,"sb_secret_test");
+});
