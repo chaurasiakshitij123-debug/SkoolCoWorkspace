@@ -69,7 +69,7 @@ function applyPrefs(){document.body.classList.toggle("desktop-optimized",!isMobi
 function setTheme(mode){if(!["light","dark"].includes(mode))return;state.prefs.theme=mode;applyPrefs();save()}
 
 function localData(){chatIndexSource=null;employees=state.roster.filter(n=>!state.accounts.some(a=>a.name===n&&!a.active)).map(n=>({...makeMember(n,state.profiles[n]?.photo||""),pinColor:state.profiles[n]?.pinColor||"",customStatus:state.profiles[n]?.customStatus||null}));tasks=state.tasks;comments=state.comments;messages=state.messages;notifications=state.notifications.filter(n=>n.recipient===state.me)}
-function startLocal(name=state.me){closeMemberProfile(false);if(!state.roster.includes(name)||state.accounts.some(a=>a.name===name&&!a.active))throw Error("That local account is not active.");clearInterval(timer);cloud=null;cloudHealthy=false;state.me=name;state.onboarded=true;save();localData();started=true;selectedPerson=null;page="Home";profileTab="My info";workTab="All tasks";workMember="All team";chatWith="Team";closeModal();render()}
+function startLocal(name=state.me){closePhotoCrop(false);closeMemberProfile(false);if(!state.roster.includes(name)||state.accounts.some(a=>a.name===name&&!a.active))throw Error("That local account is not active.");clearInterval(timer);cloud=null;cloudHealthy=false;state.me=name;state.onboarded=true;save();localData();started=true;selectedPerson=null;page="Home";profileTab="My info";workTab="All tasks";workMember="All team";chatWith="Team";closeModal();render()}
 function modeLabel(){return cloud?(cloudHealthy?(cloud.provider==="google"?(document.documentElement.dataset.workspaceMode==="local"?"Local workspace · connected":"Campus workspace · connected"):"Cloud connected"):"Cloud · reconnecting"):"Local workspace · this PC"}
 function newID(){return uid()}
 function openRoute(route){if(!route)return;if(!started){if(route.type==="chat"||route.type==="calendar"||route.type==="task"||route.type==="query")pendingNotificationRoute=route;return}closeModal();if(route.type==="chat"){page="Chat";mobileChatOpen=true;chatWith=route.channel||"Team";if(route.messageId){jumpMessage(route.messageId).then(()=>queueReceipts()).catch(()=>{render();queueReceipts()})}else{render();queueReceipts()}}else if(route.type==="task"){page="Work";render();if(tasks.some(t=>t.id===route.id))taskDetail(route.id);else toast("Task is no longer available")}else if(route.type==="query"){page="Home";render();queryDetail(route.id)}else if(route.type==="calendar"){page="Calendar";let entry=calendarEntries.find(x=>x.id===route.id);if(entry||route.date){calendarDay=entry?.start||route.date;calendarMonth=new Date(calendarDay+"T12:00:00");calendarMonth.setDate(1)}render()}else if(route.type==="notifications"){showNotifications()}}
@@ -329,9 +329,11 @@ function profileCardHTML(p){
  const s=activeCustomStatus(p),photo=safePhoto(p.photo),available=presenceOf(p.name)||(cloud?"Offline":"Local workspace"),own=p.name===me();
  return '<header class="member-card-top"><button type="button" class="icon-btn" data-member-action="close" aria-label="Close profile">'+icon("close")+'</button></header><div class="member-card-hero">'+(photo?'<button type="button" class="member-photo-button" data-member-action="photo" aria-label="View '+esc(p.name)+'’s profile picture">'+avatar(p.name,"big",false)+'</button>':avatar(p.name,"big",false))+'<div><h2>'+esc(p.name)+'</h2><span class="tag" style="--tag:'+esc(p.color)+'">'+esc(p.role)+'</span><div class="member-card-availability">'+esc(available)+'</div></div></div><div class="member-card-status"><span class="sub">Custom status</span>'+customStatusText(s)+'</div>'+(own?'<button type="button" class="button" data-member-action="edit-status">'+(s?"Edit status":"Set status")+'</button>':'');
 }
+function validPhotoCrop(c){return !!c&&[c.x,c.y,c.w,c.h].every(Number.isFinite)&&c.x>=0&&c.y>=0&&c.w>=.0001&&c.h>=.0001&&c.x+c.w<=1.0000001&&c.y+c.h<=1.0000001}
 function profilePhotoHTML(p){
- const photo=safePhoto(p.photo);
- return '<header class="member-card-top member-photo-top"><button type="button" class="button small" data-member-action="back">'+icon("left")+' Profile</button><button type="button" class="icon-btn" data-member-action="close" aria-label="Close photo">'+icon("close")+'</button></header>'+(photo?'<img class="member-full-photo" src="'+photo+'" alt="'+esc(p.name)+'’s profile picture">':'<div class="blank">This member has no profile picture.</div>')+'<h3 class="member-photo-name">'+esc(p.name)+'</h3>';
+ const thumb=safePhoto(p.photo),asset=p.photoAsset,original=asset&&/^[a-f0-9-]{36}$/i.test(asset.id||"")&&/^image\/(jpeg|png|webp)$/.test(asset.mime||""),photo=original?mediaURL(asset):thumb,crop=original&&validPhotoCrop(p.photoCrop)?p.photoCrop:null;
+ const alt=esc(p.name)+"’s profile picture",image=crop?'<div class="member-photo-frame"><img class="member-full-photo crop-original" src="'+esc(photo)+'" alt="'+alt+'" style="width:'+100/crop.w+'%;height:'+100/crop.h+'%;left:'+(-100*crop.x/crop.w)+'%;top:'+(-100*crop.y/crop.h)+'%"></div>':photo?'<img class="member-full-photo'+(original?"":" legacy-profile-photo")+'" src="'+esc(photo)+'" alt="'+alt+'">':'<div class="blank">This member has no profile picture.</div>';
+ return '<header class="member-card-top member-photo-top"><button type="button" class="button small" data-member-action="back">'+icon("left")+' Profile</button><button type="button" class="icon-btn" data-member-action="close" aria-label="Close photo">'+icon("close")+'</button></header>'+image+'<h3 class="member-photo-name">'+esc(p.name)+'</h3>'+(thumb&&!original?'<p class="sub member-photo-name">Older profile image · Re-upload the original for a sharper preview.</p>':'');
 }
 function statusEditorHTML(p){
  const s=activeCustomStatus(p),durations=[...(s?[["keep","Keep current expiry"]]:[]),["hour","1 hour"],["four-hours","4 hours"],["today","Today (IST)"],["never","Until I clear it"]];
@@ -355,6 +357,7 @@ function openMemberProfile(name,mode="card",trigger=null){
    const b=e.target.closest("[data-member-action]");if(!b||!memberProfileView)return;const n=memberProfileView.name;
    switch(b.dataset.memberAction){case "close":closeMemberProfile();break;case "photo":openMemberProfile(n,"photo");break;case "back":openMemberProfile(n);break;case "edit-status":openMemberProfile(n,"edit");break;case "clear-status":submitMemberStatus(true);break}
   });
+  layer.addEventListener("error",e=>{if(e.target.matches?.(".member-full-photo:not(.legacy-profile-photo)")){const message=document.createElement("p");message.className="sub member-photo-name";message.textContent="Could not load the original image. Reopen the photo to retry.";(e.target.closest(".member-photo-frame")||e.target).replaceWith(message)}},true);
   layer.addEventListener("submit",e=>{if(e.target.id==="member-status-form"){e.preventDefault();e.stopPropagation();submitMemberStatus(false)}});
   document.body.append(layer);
  }
@@ -404,6 +407,7 @@ function memberProfileClick(e){
 }
 document.addEventListener("click",memberProfileClick,true);
 document.addEventListener("keydown",e=>{
+ if(photoCropDialog){if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();closePhotoCrop()}return}
  const layer=$("#campus-member-layer");
  if(layer){
   if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();closeMemberProfile();return}
@@ -451,8 +455,110 @@ function taskDetail(id){
 function connectionForm(){modal(titlebar("Connect Google workspace")+`<div class="callout">One-time setup in your existing Google account. Deploy the included Apps Script, then paste its /exec URL here. Never enter your Google password. <button class="link" type="button" data-act="open-link" data-val="https://script.google.com/home">Open Google Apps Script</button></div><form id="connect-form"><div class="field"><label>Google web app URL</label><input name="url" required type="url" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(isGoogleURL(state.cloud.url)?state.cloud.url:"")}"></div><div class="field"><label>Admin username</label><input name="username" value="palak" readonly></div><div class="field"><label>Campus by Skool Co. admin password</label><input name="password" type="password" required minlength="8" maxlength="64" autocomplete="current-password" placeholder="Your workspace password (not Gmail)"></div><div class="field"><label>One-time setup code (first connection only)</label><input name="bootstrap" type="password" autocomplete="off" placeholder="From initializeWorkspace execution log"></div><p class="error" id="connection-error"></p><div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">Connect & sign in</button></div></form>`,true)}
 
 function reassignForm(id){let t=tasks.find(x=>x.id===id);if(!t||!canManage(t))throw Error("Task is unavailable.");modal(titlebar("Change assignees")+'<p class="muted">'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</p><form id="reassign-form" data-id="'+esc(id)+'"><div class="field"><div class="between"><label>Assign to</label><button type="button" class="button small" data-act="select-all">Select everyone</button></div><div class="assigns">'+taskPeople().map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(t.assignees.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini",false)+esc(p.name)+'</label>').join("")+'</div></div><div class="actions"><button type="button" class="button" data-act="task" data-val="'+id+'">Cancel</button><button class="button primary">Save assignment</button></div></form>',true)}
-async function readPhoto(file,logo=false){if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>12*1024*1024)throw Error("Choose a JPG, PNG or WebP under 12 MB.");let data=await new Promise((resolve,reject)=>{let r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});let img=await new Promise((resolve,reject)=>{let i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error("Could not read image"));i.src=data});let c=document.createElement("canvas");c.width=c.height=160;let ctx=c.getContext("2d"),min=Math.min(img.width,img.height);ctx.fillStyle="#23282a";ctx.fillRect(0,0,160,160);if(logo){const scale=140/Math.max(img.width,img.height),w=img.width*scale,h=img.height*scale;ctx.drawImage(img,(160-w)/2,(160-h)/2,w,h)}else ctx.drawImage(img,(img.width-min)/2,(img.height-min)/2,min,min,0,0,160,160);let out=c.toDataURL("image/jpeg",.72);if(out.length>48000)out=c.toDataURL("image/jpeg",.45);if(!safePhoto(out))throw Error("Could not resize the profile image.");return out}
-async function updatePhoto(photo){if(photo&&!safePhoto(photo))throw Error("Invalid profile photo");if(cloud){if(cloud.provider==="google"){if(photo.length>46000)throw Error("Photo is too large, choose a smaller image.");await googleCall({action:"photo",photo})}else await api("rpc/update_office_photo","POST",{p_photo:photo});while(syncing)await new Promise(r=>setTimeout(r,60));await pull();}else{state.profiles[me()]={...(state.profiles[me()]||{}),photo};localData();save()}if(page==="Profile"){$(".profile-body").innerHTML=profileContent()}render();toast(photo?"Profile photo updated":"Profile photo removed")}
+async function readPhoto(file,logo=false){
+ if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>12*1024*1024)throw Error("Choose a JPG, PNG or WebP under 12 MB.");
+ const url=URL.createObjectURL(file);
+ try{
+  const img=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error("Could not read image"));i.src=url});
+  const c=document.createElement("canvas"),min=Math.min(img.width,img.height),limit=logo?36000:44000;
+  for(const size of [320,256,224,192,160]){
+   c.width=c.height=size;const ctx=c.getContext("2d");ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.fillStyle="#23282a";ctx.fillRect(0,0,size,size);
+   if(logo){const scale=size*.875/Math.max(img.width,img.height),w=img.width*scale,h=img.height*scale;ctx.drawImage(img,(size-w)/2,(size-h)/2,w,h)}else ctx.drawImage(img,(img.width-min)/2,(img.height-min)/2,min,min,0,0,size,size);
+   for(const quality of [.93,.85,.75,.65]){const out=c.toDataURL("image/jpeg",quality);if(out.length<=limit&&safePhoto(out))return out}
+  }
+  throw Error("Could not resize the profile image.");
+ }finally{URL.revokeObjectURL(url)}
+}
+// The crop is stored as source-image coordinates. The original upload is never re-encoded.
+function photoCropGeometry(width,height,zoom=1,cx=.5,cy=.5){
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)throw Error("Invalid image size.");
+ const z=Math.max(1,Math.min(4,Number.isFinite(zoom)?zoom:1)),side=Math.min(width,height)/z,w=side/width,h=side/height;
+ const x=Math.max(0,Math.min(1-w,(Number.isFinite(cx)?cx:.5)-w/2)),y=Math.max(0,Math.min(1-h,(Number.isFinite(cy)?cy:.5)-h/2));
+ return {x,y,w,h};
+}
+function drawProfileCrop(canvas,img,crop,size){
+ canvas.width=canvas.height=size;const ctx=canvas.getContext("2d");
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.fillStyle="#23282a";ctx.fillRect(0,0,size,size);
+ ctx.drawImage(img,crop.x*img.naturalWidth,crop.y*img.naturalHeight,crop.w*img.naturalWidth,crop.h*img.naturalHeight,0,0,size,size);
+}
+function cropThumbnail(img,crop){
+ const c=document.createElement("canvas");
+ for(const size of [320,256,224,192,160]){
+  drawProfileCrop(c,img,crop,size);
+  for(const quality of [.93,.85,.75,.65]){const out=c.toDataURL("image/jpeg",quality);if(out.length<=44000&&safePhoto(out))return out}
+ }
+ throw Error("Could not resize the profile image.");
+}
+let photoCropDialog=null;
+function closePhotoCrop(restoreFocus=true){photoCropDialog?.finish(null,restoreFocus)}
+function chooseProfileCrop(file,trigger){
+ if(!/^image\/(jpeg|png|webp)$/.test(file.type)||file.size>12*1024*1024)throw Error("Choose a JPG, PNG or WebP under 12 MB.");
+ closePhotoCrop(false);
+ return new Promise((resolve,reject)=>{
+  const url=URL.createObjectURL(file),img=new Image(),layer=document.createElement("div");
+  let ended=false,zoom=1,cx=.5,cy=.5,crop=null;const points=new Map();
+  const finish=(value=null,restoreFocus=true,error=null)=>{
+   if(ended)return;ended=true;img.onload=img.onerror=null;URL.revokeObjectURL(url);layer.remove();
+   if(photoCropDialog?.finish===finish)photoCropDialog=null;
+   if(restoreFocus&&trigger?.isConnected)trigger.focus?.({preventScroll:true});
+   if(error)reject(error);else resolve(value);
+  };
+  photoCropDialog={finish};
+  layer.id="photo-crop-layer";layer.className="member-profile-layer photo-crop-layer";
+  layer.innerHTML='<section class="member-card photo-crop-card" role="dialog" aria-modal="true" aria-labelledby="photo-crop-title"><header class="between"><h2 id="photo-crop-title">Adjust profile photo</h2><button type="button" class="icon-btn" data-crop="cancel" aria-label="Close">'+icon("close")+'</button></header><p class="sub">Move and zoom the photo. The circle shows what others will see.</p><div class="photo-crop-stage" tabindex="0" aria-label="Photo crop. Drag or use arrow keys to reposition."><canvas aria-hidden="true"></canvas><div class="photo-crop-mask" aria-hidden="true"></div></div><label class="photo-crop-zoom"><span>Zoom</span><input type="range" min="1" max="4" step=".05" value="1" aria-label="Photo zoom"><output>100%</output></label><div class="between photo-crop-actions"><button type="button" class="button" data-crop="reset">Reset</button><div class="row"><button type="button" class="button" data-crop="cancel">Cancel</button><button type="button" class="button primary" data-crop="save" disabled>Use photo</button></div></div></section>';
+  const stage=layer.querySelector(".photo-crop-stage"),canvas=stage.querySelector("canvas"),slider=layer.querySelector("input"),output=layer.querySelector("output"),saveButton=layer.querySelector('[data-crop="save"]');
+  const renderCrop=()=>{if(!img.naturalWidth||ended)return;crop=photoCropGeometry(img.naturalWidth,img.naturalHeight,zoom,cx,cy);cx=crop.x+crop.w/2;cy=crop.y+crop.h/2;drawProfileCrop(canvas,img,crop,Math.max(320,Math.min(800,Math.round(stage.clientWidth*(window.devicePixelRatio||1)))));slider.value=String(zoom);output.textContent=Math.round(zoom*100)+"%";saveButton.disabled=false};
+  const setZoom=value=>{zoom=Math.max(1,Math.min(4,value));renderCrop()};
+  const move=(dx,dy)=>{if(!crop)return;const rect=stage.getBoundingClientRect();if(!rect.width)return;cx-=dx/rect.width*crop.w;cy-=dy/rect.height*crop.h;renderCrop()};
+  stage.addEventListener("pointerdown",e=>{if(!crop||e.button!==0&&e.pointerType==="mouse")return;e.preventDefault();stage.focus({preventScroll:true});points.set(e.pointerId,{x:e.clientX,y:e.clientY});stage.setPointerCapture(e.pointerId);stage.classList.add("dragging")});
+  stage.addEventListener("pointermove",e=>{
+   const old=points.get(e.pointerId);if(!old)return;const peer=[...points].find(([id])=>id!==e.pointerId)?.[1];points.set(e.pointerId,{x:e.clientX,y:e.clientY});
+   if(peer){const before=Math.hypot(old.x-peer.x,old.y-peer.y),after=Math.hypot(e.clientX-peer.x,e.clientY-peer.y);if(before>0)setZoom(zoom*after/before)}
+   else move(e.clientX-old.x,e.clientY-old.y);
+  });
+  const release=e=>{points.delete(e.pointerId);if(!points.size)stage.classList.remove("dragging")};
+  for(const name of ["pointerup","pointercancel","lostpointercapture"])stage.addEventListener(name,release);
+  stage.addEventListener("wheel",e=>{e.preventDefault();setZoom(zoom*Math.exp(-e.deltaY*.0015))},{passive:false});
+  stage.addEventListener("keydown",e=>{const delta={ArrowLeft:[-10,0],ArrowRight:[10,0],ArrowUp:[0,-10],ArrowDown:[0,10]}[e.key];if(delta){e.preventDefault();move(...delta)}});
+  slider.addEventListener("input",()=>setZoom(Number(slider.value)));
+  layer.addEventListener("click",e=>{
+   e.stopPropagation();const action=e.target.closest("[data-crop]")?.dataset.crop;
+   if(action==="cancel"||e.target===layer){finish();return}
+   if(action==="reset"){zoom=1;cx=cy=.5;renderCrop()}
+   if(action==="save"&&crop){try{finish({photo:cropThumbnail(img,crop),crop:{...crop}})}catch(error){finish(null,true,error)}}
+  });
+  layer.addEventListener("keydown",e=>{
+   e.stopPropagation();
+   if(e.key==="Escape"){e.preventDefault();finish();return}
+   if(e.key==="Tab"){const list=[...layer.querySelectorAll("button:not([disabled]),input,[tabindex='0']")],first=list[0],last=list.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}}
+  });
+  img.onload=()=>{renderCrop();stage.focus({preventScroll:true})};img.onerror=()=>finish(null,true,Error("Could not read image"));
+  document.body.append(layer);layer.querySelector('[data-crop="cancel"]').focus({preventScroll:true});img.src=url;
+ });
+}
+let photoSaving=false;
+async function updatePhoto(photo,file=null,crop=null){
+ if(photo&&!safePhoto(photo))throw Error("Invalid profile photo");
+ if(photoSaving)throw Error("Photo is already being updated.");
+ photoSaving=true;
+ const session=cloud;let id=null;
+ try{
+  if(cloud){
+   if(cloud.provider==="google"){
+    if(photo.length>46000)throw Error("Photo is too large, choose a smaller image.");
+    if(file){
+     id=uid();const check=()=>{if(cloud!==session)throw Error("Session changed.")};
+     await uploadFileParts(file,fileMime(file),id,p=>capturedMedia(session,p),check,()=>{},false);
+     check();
+    }
+    await googleCall({action:"photo",photo,photoAsset:id,photoCrop:id?crop:null});if(cloud!==session)return;
+   }else await api("rpc/update_office_photo","POST",{p_photo:photo});
+   while(syncing)await new Promise(r=>setTimeout(r,60));if(cloud!==session)return;await pull();
+  }else{state.profiles[me()]={...(state.profiles[me()]||{}),photo};localData();save()}
+  if(page==="Profile")$(".profile-body").innerHTML=profileContent();render();toast(photo?"Profile photo updated":"Profile photo removed");
+ }catch(e){if(id&&cloud===session)capturedMedia(session,{op:"abort",id}).catch(()=>{});throw e}
+ finally{photoSaving=false}
+}
 const b64encode=obj=>btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 const b64decode=s=>JSON.parse(decodeURIComponent(escape(atob(s.replace(/-/g,"+").replace(/_/g,"/")))));
 const isGoogleURL=url=>typeof url==="string"&&/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{12,250}\/exec$/.test(url);
@@ -698,7 +804,27 @@ function presenceDot(n){const s=presenceOf(n);return s?'<i class="presence-dot" 
 function updatePresence(){document.querySelectorAll("[data-presence-name]").forEach(el=>{const s=presenceOf(el.dataset.presenceName);el.dataset.presence=s;el.title=s;el.setAttribute("aria-label",s)});}
 function taskFocusLabel(t){return t.focus?'<span class="first-priority">⚑ Work on this first</span>':""}
 function taskOrder(list){return [...list].sort((a,b)=>Number(!!b.focus&&b.status!=="Done")-Number(!!a.focus&&a.status!=="Done"))}
+let approvalReminderPoll=null;
+function checkApprovalDeadlineReminders(){
+ if(!cloud||!supportsV09()||!isAdmin()||!state.prefs.notifications){approvalReminderPoll=null;return}
+ const today=istDay(Date.now()),due=tasks.filter(t=>t.status!=="Done"&&t.approval?.status==="Pending"&&t.due&&t.due<=today);
+ if(!due.length){approvalReminderPoll=null;return}
+ const session=cloud,key=JSON.stringify(due.map(t=>[t.id,t.approval.event_id||t.approval.at,t.due]).sort());
+ if(!approvalReminderPoll||approvalReminderPoll.session!==session||approvalReminderPoll.key!==key)approvalReminderPoll={session,key,nextAt:0,busy:false};
+ const pending=approvalReminderPoll;
+ if(pending.busy||Date.now()<pending.nextAt)return;
+ pending.busy=true;pending.nextAt=Date.now()+60000;
+ googleCall({action:"approvalDeadlineReminders"}).then(r=>{
+  if(cloud!==session||!isAdmin()||!state.prefs.notifications)return;
+  if(Number.isFinite(r.nextAt))pending.nextAt=Math.max(Date.now()+1000,r.nextAt);
+  for(const n of r.reminders||[]){
+   const t=tasks.find(x=>x.id===n.id);
+   if(t?.approval?.status==="Pending"&&t.status!=="Done"&&t.due===n.due&&(t.approval.event_id||t.approval.at)===n.event&&t.due<=istDay(Date.now()))notify("Approval still pending",t.title+" — deadline "+(t.due===istDay(Date.now())?"today":"passed")+". Please review the work.",{type:"task",id:t.id},n.by);
+  }
+ }).catch(()=>{}).finally(()=>{pending.busy=false});
+}
 function checkDueReminders(){
+ checkApprovalDeadlineReminders();
  if(!supportsV09()||!state.prefs.notifications)return;
  const date=addDays(0),key=cloud.username+":"+date;let saved=state.dueReminders||{};
  let seen=new Set(saved[key]||[]),changed=false;for(const t of tasks.filter(t=>t.assignees.includes(me())&&t.status!=="Done"&&t.due&&t.due<=date)){
@@ -851,9 +977,9 @@ function queueBatch(row,files,mode){
  outbox.set(row.id,item);showPendingMessage(item);scheduleBatch(item);
 }
 function scheduleBatch(item){item.status="queued";item.aborted=false;scheduleChatPaint();batchTail=batchTail.catch(()=>{}).then(()=>runBatch(item))}
-async function uploadFileParts(file,mime,id,call,check,progress){
+async function uploadFileParts(file,mime,id,call,check,progress,makePreview=true){
  check();
- const preview=mime==="application/octet-stream"||mime.startsWith("audio/")||mime.startsWith("image/")&&file.size>32*1024*1024?"":await makeMediaThumb(file,mime);
+ const preview=!makePreview||mime==="application/octet-stream"||mime.startsWith("audio/")||mime.startsWith("image/")&&file.size>32*1024*1024?"":await makeMediaThumb(file,mime);
  check();
  const start=await call({op:"begin",id,name:file.name,mime,size:file.size,preview});
  if(start.attachment){progress(file.size);return start.attachment}
@@ -1322,7 +1448,7 @@ if(f.id==="chat-form"){let body=String(fd.get("body")).trim(),recipient=chatWith
  replyTo="";f.reset();formMedia.delete(f);sentBatchFiles.delete(f);resetMediaLabel(f);stopTyping();refreshChat();$(".composer textarea[name=body]")?.focus()}
 
 }catch(err){if(f.id==="join-form"&&$("#join-error"))$("#join-error").textContent=err.message;else if(f.id==="member-login-form"&&$("#member-error"))$("#member-error").textContent=err.message;else if(f.id==="invite-form"&&$("#invite-error"))$("#invite-error").textContent=err.message;else if(f.id==="workspace-code-form"&&$("#workspace-code-error"))$("#workspace-code-error").textContent=err.message;else if(f.id==="connect-form"&&$("#connection-error"))$("#connection-error").textContent=err.message;else toast(err.message||String(err))}finally{if(btn){btn.disabled=f.id==="query-form"&&!queryTasks().length;btn.removeAttribute("aria-busy")}}});
-document.addEventListener("change",async e=>{try{if(e.target.name==="media"){const f=e.target.closest("form");if(supportsV09()&&f?.id==="chat-form"){showBatchDraft(f,e.target.files,e.target.dataset.document==="yes"?"document":undefined);return}formMedia.delete(f);sentBatchFiles.delete(f);resetMediaLabel(f);if(e.target.files[0])try{[...e.target.files].forEach(file=>validateMedia(file,e.target.dataset.document==="yes"))}catch(err){e.target.value="";resetMediaLabel(f);throw err}}if(e.target.name==="start"&&e.target.closest("#calendar-form")&&e.target.form.elements.end.value<e.target.value)e.target.form.elements.end.value=e.target.value;if(e.target.id==="work-priority"){workPriority=e.target.value;render()}if(e.target.name==="priority"&&e.target.closest("#task-form")){e.target.form.elements.due.value=addDays(priorities.find(x=>x.name===e.target.value)?.days||0)}if(e.target.id==="join-photo"&&e.target.files[0]){joinPhoto=await readPhoto(e.target.files[0]);$("#join-avatar").innerHTML='<img src="'+joinPhoto+'" alt="Profile photo">'}if(e.target.id==="profile-photo"&&e.target.files[0])await updatePhoto(await readPhoto(e.target.files[0]));}catch(err){toast(err.message)}if(e.target.dataset.pref){state.prefs[e.target.dataset.pref]=e.target.checked;save();applyPrefs()}});
+document.addEventListener("change",async e=>{try{if(e.target.name==="media"){const f=e.target.closest("form");if(supportsV09()&&f?.id==="chat-form"){showBatchDraft(f,e.target.files,e.target.dataset.document==="yes"?"document":undefined);return}formMedia.delete(f);sentBatchFiles.delete(f);resetMediaLabel(f);if(e.target.files[0])try{[...e.target.files].forEach(file=>validateMedia(file,e.target.dataset.document==="yes"))}catch(err){e.target.value="";resetMediaLabel(f);throw err}}if(e.target.name==="start"&&e.target.closest("#calendar-form")&&e.target.form.elements.end.value<e.target.value)e.target.form.elements.end.value=e.target.value;if(e.target.id==="work-priority"){workPriority=e.target.value;render()}if(e.target.name==="priority"&&e.target.closest("#task-form")){e.target.form.elements.due.value=addDays(priorities.find(x=>x.name===e.target.value)?.days||0)}if(e.target.id==="join-photo"&&e.target.files[0]){const file=e.target.files[0];e.target.value="";const chosen=await chooseProfileCrop(file,e.target);if(chosen&&$("#join-avatar")){joinPhoto=chosen.photo;$("#join-avatar").innerHTML='<img src="'+joinPhoto+'" alt="Profile photo">'}}if(e.target.id==="profile-photo"&&e.target.files[0]){const file=e.target.files[0],session=cloud,name=me();e.target.value="";if(photoSaving)throw Error("Photo is already being updated.");const chosen=await chooseProfileCrop(file,e.target);if(chosen&&cloud===session&&me()===name)await updatePhoto(chosen.photo,file,chosen.crop);}}catch(err){toast(err.message)}if(e.target.dataset.pref){state.prefs[e.target.dataset.pref]=e.target.checked;save();applyPrefs()}});
 document.addEventListener("input",e=>{if(e.target.id==="work-search"){workSearch=e.target.value;let start=e.target.selectionStart;render();let inp=$("#work-search");inp.focus();inp.setSelectionRange(start,start)}});
 
 const particleCount=isMobile?44:16;for(let i=0;i<particleCount;i++){let d=document.createElement("i"),star=i%7===0;d.className=star?"dust star":"dust";let size=1+i%3,duration=12+(i*7%9);d.style.cssText="--size:"+size+"px;--travel:"+((i*13%65)-32)+"px;left:"+((i*37.31+7)%99)+"%;bottom:-10px;animation-duration:"+duration+"s;animation-delay:-"+((i*1.73)%duration)+"s;--alpha:"+(.15+(i%6)*.05)+";--pulse:"+(3+i%3)+"s";$("#particles").append(d)}
@@ -1363,9 +1489,23 @@ async function uploadMedia(form,file=null,doc=false){
 function attachmentHTML(a){if(!a||!a.id)return "";return '<button type="button" class="attachment-card" data-act="media-open" data-val="'+esc(a.id)+'">'+icon(a.mime?.startsWith("video/")?"work":"link")+'<span><b>'+esc(a.name)+'</b><small>'+ (Number(a.size)/1048576).toFixed(1)+' MB · '+(a.mime==="application/octet-stream"?"Document":a.mime?.startsWith("video/")?"Video":"Image")+'</small></span>'+icon("arrow")+'</button>'}
 function findAttachment(id){return [...tasks,...comments,...messages,...[...outbox.values()].map(x=>x.row),...queries,...queries.flatMap(q=>q.events||[])].flatMap(attachmentsOf).concat(brands.flatMap(b=>[...(b.logos||[]),...(b.fields||[]).map(f=>f.asset).filter(Boolean)])).find(x=>x?.id===id)}
 function safeThumb(a){return typeof a?.preview==="string"&&a.preview.length<=12000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(a.preview)?a.preview:""}
-function makeMediaThumb(file,mime){return new Promise(resolve=>{let url="",element,settled=false,timer;const finish=(value="")=>{if(settled)return;settled=true;clearTimeout(timer);element?.removeAttribute("src");if(url)URL.revokeObjectURL(url);resolve(value)};try{url=URL.createObjectURL(file);element=document.createElement(mime.startsWith("video/")?"video":"img");function draw(){try{let w=element.videoWidth||element.naturalWidth,h=element.videoHeight||element.naturalHeight;if(!w||!h)return finish();const c=document.createElement("canvas"),scale=Math.min(1,240/Math.max(w,h));c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));c.getContext("2d").drawImage(element,0,0,c.width,c.height);let jpeg=c.toDataURL("image/jpeg",.55);if(jpeg.length>4500){jpeg=c.toDataURL("image/jpeg",.40);if(jpeg.length>4500){c.width=Math.max(1,Math.round(c.width*.75));c.height=Math.max(1,Math.round(c.height*.75));c.getContext("2d").drawImage(element,0,0,c.width,c.height);jpeg=c.toDataURL("image/jpeg",.40)}}finish(jpeg.length<=12000?jpeg:"")}catch{finish()}}element.onerror=()=>finish();if(element.tagName==="VIDEO"){element.muted=true;element.playsInline=true;element.preload="auto";element.onloadeddata=draw;}else element.onload=draw;timer=setTimeout(()=>finish(),2500);element.src=url;}catch{finish()}})}
+function makeMediaThumb(file,mime){return new Promise(resolve=>{
+ let url="",element,settled=false,timer;const finish=(value="")=>{if(settled)return;settled=true;clearTimeout(timer);element?.removeAttribute("src");if(url)URL.revokeObjectURL(url);resolve(value)};
+ try{
+  url=URL.createObjectURL(file);element=document.createElement(mime.startsWith("video/")?"video":"img");
+  function draw(){try{
+   const w=element.videoWidth||element.naturalWidth,h=element.videoHeight||element.naturalHeight;if(!w||!h)return finish();
+   const c=document.createElement("canvas");for(const edge of [560,448,336,256,192,144]){
+    const scale=Math.min(1,edge/Math.max(w,h));c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));const ctx=c.getContext("2d");ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";ctx.drawImage(element,0,0,c.width,c.height);
+    for(const q of [.86,.72,.60]){const jpeg=c.toDataURL("image/jpeg",q);if(jpeg.length<=12000)return finish(jpeg)}
+   }
+   finish();
+  }catch{finish()}}
+  element.onerror=()=>finish();if(element.tagName==="VIDEO"){element.muted=true;element.playsInline=true;element.preload="auto";element.onloadeddata=draw;}else element.onload=draw;timer=setTimeout(()=>finish(),2500);element.src=url;
+ }catch{finish()}
+})}
 function chatAttachment(a){if(!a?.id)return "";if(a.mime?.startsWith("audio/"))return '<button class="button" data-act="voice-play" data-val="'+esc(a.id)+'">▶ Voice message · '+esc(a.name)+'</button>';if(a.mime==="application/octet-stream")return '<button type="button" class="attachment-card document-card" data-act="media-download" data-val="'+esc(a.id)+'">'+icon("file")+'<span><b>'+esc(a.name)+'</b><small>'+(a.size/1048576).toFixed(1)+' MB · Document</small></span>'+icon("download")+'</button>';const video=a.mime?.startsWith("video/"),thumb=safeThumb(a)||thumbCache.get(a.id),cached=mediaCache.get(a.id);return '<div class="chat-media '+(video?"video-media":"image-media")+'" data-media-id="'+esc(a.id)+'" data-kind="'+(video?"video":"image")+'"><button type="button" class="media-tile" data-act="'+(video?"media-inline":"media-open")+'" data-val="'+esc(a.id)+'" aria-label="'+(video?"Play video":"Open image")+'">'+(thumb||(!video&&cached)?'<img src="'+esc(!video&&cached?cached.url:thumb)+'" alt="'+esc(a.name)+'" loading="lazy">':'<div class="media-placeholder">'+icon(video?"play":"link")+'</div>')+(video?'<span class="media-play">'+icon("play")+'</span>':"")+'<span class="media-tile-name">'+esc(a.name)+'</span></button><small class="inline-media-status" aria-live="polite"></small></div>'}
-function clearChatPrivate(){closeMemberProfile(false);syncTicket="";for(const n of notifications)if(n.route?.messageId)window.nativeDismissNotification?.(n.route.messageId);resetSyncHealth();fastEpoch++;fastLocks.clear();clearTimeout(sendSyncTimer);deletedChats.clear();pendingDeletes.clear();attendancePerson=attendanceMonth=attendanceDay="";attendanceCache.clear();attendanceLoading.clear();clockPending=null;historyIDs=new Set();remoteOlder={};historyLoading=false;syncSnapshot="";syncBaseline=null;lastFullSync=0;clearTimeout(receiptTimer);receiptTimer=null;campus={};boardTab=0;hiddenChats=new Set();thumbCache.clear();brands=[];scheduled=[];receiptPending.clear();clearBatchDraft($("#chat-form"));presence={};annotationState=null;for(const item of outbox.values())if(item.files)item.aborted=true;chatIndexSource=null;historyChannel="";historyLimit=0;groups=[];stars.clear();calendarRules=[];typingNames=[];chatInfo=false;replyTo="";chatSearch="";clearTimeout(typingTimer);outbox.clear();for(const x of mediaCache.values())URL.revokeObjectURL(x.url);mediaCache.clear();mediaRequests.clear();autoMediaObserver?.disconnect()}
+function clearChatPrivate(){closePhotoCrop(false);closeMemberProfile(false);syncTicket="";for(const n of notifications)if(n.route?.messageId)window.nativeDismissNotification?.(n.route.messageId);resetSyncHealth();fastEpoch++;fastLocks.clear();clearTimeout(sendSyncTimer);deletedChats.clear();pendingDeletes.clear();attendancePerson=attendanceMonth=attendanceDay="";attendanceCache.clear();attendanceLoading.clear();clockPending=null;historyIDs=new Set();remoteOlder={};historyLoading=false;syncSnapshot="";syncBaseline=null;lastFullSync=0;clearTimeout(receiptTimer);receiptTimer=null;campus={};boardTab=0;hiddenChats=new Set();thumbCache.clear();brands=[];scheduled=[];receiptPending.clear();clearBatchDraft($("#chat-form"));presence={};annotationState=null;for(const item of outbox.values())if(item.files)item.aborted=true;chatIndexSource=null;historyChannel="";historyLimit=0;groups=[];stars.clear();calendarRules=[];typingNames=[];chatInfo=false;replyTo="";chatSearch="";clearTimeout(typingTimer);outbox.clear();for(const x of mediaCache.values())URL.revokeObjectURL(x.url);mediaCache.clear();mediaRequests.clear();autoMediaObserver?.disconnect()}
 function cacheMedia(id,blob){
  if(mediaCache.has(id)){URL.revokeObjectURL(mediaCache.get(id).url);mediaCache.delete(id)}
  let size=[...mediaCache.values()].reduce((n,x)=>n+x.blob.size,0);
@@ -1417,16 +1557,18 @@ function observeChatMedia(){
    const tile=e.target;if(!e.isIntersecting||autoMediaBusy||mediaLoading||!tile.isConnected)continue;
    autoMediaObserver.unobserve(tile);
    const id=tile.dataset.mediaId,a=findAttachment(id);if(!a||!a.mime?.startsWith("image/"))continue;
-   if(a.size>LARGE_PREVIEW){tile.dataset.originalReady="manual";continue}
    const session=cloud,label=tile.querySelector(".inline-media-status");if(!label)continue;
    autoMediaBusy=true;
    if(!tile.querySelector("img"))label.textContent="Loading preview…";
    (async()=>{
-    await loadMediaBlob(a);
-    const original=mediaCache.get(id)?.url;if(cloud!==session||!original||!tile.isConnected)return;
+    const large=a.size>LARGE_PREVIEW;
+    if(!large)await loadMediaBlob(a);
+    const original=large?mediaURL(a):mediaCache.get(id)?.url;if(cloud!==session||!original||!tile.isConnected)return;
     const img=tile.querySelector(".media-tile img")||document.createElement("img");
-    img.src=original;img.alt=a.name;img.decoding="async";
-    tile.querySelector(".media-placeholder")?.replaceWith(img);tile.dataset.originalReady="yes";label.textContent="";
+    img.alt=a.name;img.decoding="async";
+    if(large){label.textContent="Loading full-quality image…";img.onload=()=>{label.textContent="";tile.dataset.originalReady="yes";img.onload=img.onerror=null};img.onerror=()=>{label.textContent="Tap to open original";tile.dataset.originalReady="failed";img.onload=img.onerror=null};tile.dataset.originalReady="loading";}
+    img.src=original;if(!large){tile.dataset.originalReady="yes";label.textContent=""}
+    tile.querySelector(".media-placeholder")?.replaceWith(img);
    })().catch(()=>{if(tile.isConnected&&cloud===session){tile.dataset.originalReady="failed";label.textContent="Tap to open"}})
     .finally(()=>{autoMediaBusy=false;autoMediaObserver.disconnect();setTimeout(observeChatMedia,150)});
    break;

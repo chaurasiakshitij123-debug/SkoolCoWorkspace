@@ -354,3 +354,41 @@ test("profile status editor allows custom content only and safely renders teamma
  assert.match(c.profilePhotoHTML(other),/data:image\/jpeg;base64,YQ==/);assert.doesNotMatch(c.profilePhotoHTML({...other,photo:"javascript:bad"}),/javascript:/);
  assert.match(c.statusEditorHTML(person),/name="text"/);assert.match(c.statusEditorHTML(person),/name="emoji"/);assert.match(c.statusEditorHTML(person),/Until I clear it/);
 });
+
+test("enlarged profile picture uses authorized original media URL rather than low-resolution thumbnail",()=>{
+ const photo="data:image/jpeg;base64,YQ==",asset={id:"ab123456-0000-1111-2222-123456789abc",mime:"image/png"};
+ const c=vm.createContext({document:{addEventListener(){}},safePhoto:s=>s===photo?s:"",esc:String,icon:()=>"",mediaURL:a=>"/api/workspace?media="+a.id});
+ vm.runInContext(slice("function activeCustomStatus(","let removalTimer;"),c);
+ const html=c.profilePhotoHTML({name:"Member",photo,photoAsset:asset});
+ assert.match(html,/src="\/api\/workspace\?media=ab123456-0000-1111-2222-123456789abc"/);assert.doesNotMatch(html,/legacy-profile-photo/);
+ assert.match(c.profilePhotoHTML({name:"Member",photo}),/legacy-profile-photo/);
+});
+test("large visible images request the original without a lossy thumbnail or huge JS buffer",async()=>{
+ let callback;const img={},label={textContent:""},tile={dataset:{mediaId:"large"},isConnected:true,querySelector:s=>s===".inline-media-status"?label:s.includes("img")?img:null};
+ const c=vm.createContext({document:{hidden:false,querySelectorAll:()=>[tile]},IntersectionObserver:class{constructor(cb){callback=cb}observe(){}unobserve(){}disconnect(){}},autoMediaObserver:null,autoMediaBusy:false,mediaLoading:false,LARGE_PREVIEW:32*1024*1024,cloud:{},mediaCache:new Map(),findAttachment:()=>({id:"large",mime:"image/png",size:40*1024*1024,name:"large.png"}),mediaURL:a=>"/api/workspace?media="+a.id,loadMediaBlob:()=>{throw Error("must not buffer large image")},setTimeout(){}});
+ vm.runInContext(slice("function observeChatMedia(","async function playInline("),c);c.observeChatMedia();callback([{target:tile,isIntersecting:true}]);
+ await new Promise(r=>setImmediate(r));assert.equal(img.src,"/api/workspace?media=large");assert.equal(tile.dataset.originalReady,"loading");
+ img.onload();assert.equal(tile.dataset.originalReady,"yes");
+});
+
+
+test("profile crop geometry is a movable square in source pixels, bounded at every zoom",()=>{
+ const c=vm.createContext({});vm.runInContext(slice("function photoCropGeometry(","function drawProfileCrop("),c);
+ for(const [W,H] of [[1200,800],[600,1600],[1000,1000]])for(const z of [1,2,4])for(const [x,y] of [[.5,.5],[-2,3],[3,-2]]){
+  const r=c.photoCropGeometry(W,H,z,x,y);
+  assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=1+1e-9&&r.y+r.h<=1+1e-9);
+  assert.ok(Math.abs(r.w*W-r.h*H)<1e-7);
+  assert.ok(Math.abs(r.w*W-Math.min(W,H)/z)<1e-7);
+ }
+ assert.throws(()=>c.photoCropGeometry(0,100));
+});
+test("enlarged cropped picture renders the selected region from the unmodified original",()=>{
+ const photo="data:image/jpeg;base64,YQ==",asset={id:"ab123456-0000-1111-2222-123456789abc",mime:"image/png"};
+ const c=vm.createContext({document:{addEventListener(){}},safePhoto:s=>s===photo?s:"",esc:String,icon:()=>"",mediaURL:a=>"/api/workspace?media="+a.id});
+ vm.runInContext(slice("function activeCustomStatus(","let removalTimer;"),c);
+ const person={name:"Member",photo,photoAsset:asset};
+ const cropped=c.profilePhotoHTML({...person,photoCrop:{x:.25,y:.25,w:.5,h:.5}});
+ assert.match(cropped,/member-photo-frame/);assert.match(cropped,/width:200%;height:200%;left:-50%;top:-50%/);
+ assert.match(cropped,/src="\/api\/workspace\?media=/);
+ assert.doesNotMatch(c.profilePhotoHTML({...person,photoCrop:{x:"0",y:0,w:1,h:1}}),/member-photo-frame/);
+});

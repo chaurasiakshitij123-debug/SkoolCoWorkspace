@@ -472,3 +472,48 @@ test("custom statuses belong to their authenticated author, sync to teammates, e
  assert.equal((await sync(a)).profiles.find(p=>p.name==="Kshitij").customStatus,null);
  assert.equal(store.data.records.users.find(u=>u.username==="kshitij").customStatus,undefined);
 });
+
+test("original profile photo is private to authenticated members, preserves bytes and replaces cleanly",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij"),id=randomUUID();
+ const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXSsAAAAASUVORK5CYII=","base64"),photo="data:image/jpeg;base64,/9j/";
+ const upload=packet=>call(store,b,{action:"media",id,...packet});
+ assert.equal((await upload({op:"begin",name:"original.png",mime:"image/png",size:png.length})).ok,true);
+ assert.equal((await upload({op:"chunk",index:0,data:png.toString("base64")})).ok,true);
+ assert.equal((await upload({op:"finish"})).ok,true);
+ assert.equal((await call(store,a,{action:"photo",photo,photoAsset:id})).code,"forbidden");
+ assert.equal((await call(store,a,{action:"media",op:"get",id,index:0})).code,"forbidden");
+ const crop={x:.25,y:.125,w:.5,h:.75};
+ for(const bad of [{x:-1,y:0,w:1,h:1},{x:.8,y:0,w:.5,h:1},{x:0,y:0,w:0,h:1},{x:"0",y:0,w:1,h:1}]){
+  assert.equal((await call(store,b,{action:"photo",photo,photoAsset:id,photoCrop:bad})).ok,false);
+ }
+ const result=await call(store,b,{action:"photo",photo,photoAsset:id,photoCrop:crop});assert.equal(result.ok,true,result.error);assert.equal(result.photoAsset.id,id);
+ const sync=await call(store,a,{action:"sync",featureVersion:10,clientVersion:8});
+ assert.equal(sync.profiles.find(p=>p.name==="Kshitij").photoAsset.id,id);
+ assert.deepEqual(sync.profiles.find(p=>p.name==="Kshitij").photoCrop,crop);
+ const url="https://skool-test.vercel.app/api/workspace?media="+id;
+ const options={store,config:{secret}};
+ assert.equal((await mediaGet(new Request(url),options)).status,401);
+ const res=await mediaGet(new Request(url,{headers:{cookie:"__Host-skool-session="+a}}),options);
+ assert.equal(res.status,200);assert.equal(res.headers.get("content-type"),"image/png");assert.deepEqual(Buffer.from(await res.arrayBuffer()),png);
+ const clear=await call(store,b,{action:"photo",photo:"",photoAsset:null});assert.equal(clear.ok,true);
+ assert.equal(store.files.size,0);assert.equal(store.data.records.users.find(p=>p.name==="Kshitij").photoCrop,undefined);
+ assert.equal((await mediaGet(new Request(url,{headers:{cookie:"__Host-skool-session="+a}}),options)).status,403);
+});
+
+test("deadline approval reminders are admin-only, shared by sessions and stop when decided",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),a2=await login(store,"palak"),b=await login(store,"kshitij");
+ const date=Date.now(),today=new Date(date+19800000).toISOString().slice(0,10),future=new Date(date+19800000+86400000).toISOString().slice(0,10),past=new Date(date+19800000-86400000).toISOString().slice(0,10);
+ const task=(due,status="Review",approval="Pending")=>({id:randomUUID(),title:"Reel",status,due,approval:{status:approval,by:"Kshitij",event_id:randomUUID()}});
+ const t=task(today),over=task(past),upcoming=task(future),approved=task(today,"Done","Approved"),unsubmitted=task(today,"In progress","Withdrawn");
+ store.data.records.tasks=[t,over,upcoming,approved,unsubmitted];
+ const poll=token=>call(store,token,{action:"approvalDeadlineReminders"});
+ assert.equal((await poll(b)).code,"forbidden");
+ const first=await poll(a);assert.deepEqual(first.reminders.map(r=>r.id).sort(),[t.id,over.id].sort());
+ assert.ok(first.nextAt>=date+90*60000&&first.nextAt<=Date.now()+90*60000);
+ assert.deepEqual((await poll(a2)).reminders,[]);
+ // Simulate 90 minutes elapsed; one task has been approved in the meantime.
+ for(const [key,v] of Object.entries(store.data.cache))if(key.startsWith("approval_due_"))v.expires=Date.now()-1;
+ store.data.records.tasks.find(r=>r.id===t.id).approval.status="Approved";
+ assert.deepEqual((await poll(a2)).reminders.map(r=>r.id),[over.id]);
+ assert.deepEqual((await poll(a)).reminders,[]);
+});
