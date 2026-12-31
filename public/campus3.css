@@ -326,3 +326,30 @@ button:not(:disabled):active{filter:brightness(.91)}
 .emoji-picker-items{overflow:auto;min-height:90px;max-height:300px;grid-template-columns:repeat(auto-fill,minmax(36px,1fr));align-content:start;overscroll-behavior:contain}
 .emoji-picker-items .emoji-button{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
 .emoji-empty{grid-column:1/-1;text-align:center;padding:20px}
+
+/* Profile card and status editor only; no changes to existing layouts. */
+.av[data-member-profile]{cursor:pointer}
+.av[data-member-profile]:focus-visible{outline:2px solid var(--cp-accent);outline-offset:3px}
+.custom-status-field{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--cp-edge)}
+.custom-status-field>div{display:grid;gap:5px;min-width:0}
+.custom-status-value{display:flex;align-items:flex-start;gap:8px;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;color:var(--ink)}
+.custom-status-emoji{font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;font-size:19px;line-height:1.35;flex-shrink:0}
+.member-profile-layer{position:fixed;inset:0;z-index:2147481000;display:grid;place-items:center;padding:16px;background:#0a1013a8;overscroll-behavior:contain}
+.member-card{width:min(410px,100%);max-height:calc(100dvh - 32px);overflow:auto;display:grid;gap:16px;padding:20px;border-radius:17px;border:1px solid var(--cp-edge);background:var(--cp-surface);color:var(--ink);box-shadow:0 18px 55px #0005}
+.member-card h2,.member-card h3{margin:0;overflow-wrap:anywhere}
+.member-card-top{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+.member-photo-top{justify-content:space-between}
+.member-card-hero{display:flex;align-items:center;gap:16px;min-width:0}
+.member-card-hero>div{min-width:0;display:grid;gap:6px;justify-items:start}
+.member-card-hero .av.big{width:88px;height:88px;flex-shrink:0;font-size:32px}
+.member-photo-button{padding:0;flex-shrink:0;border-radius:50%;cursor:zoom-in;line-height:0}
+.member-card-availability{font-size:12px;color:var(--cp-muted)}
+.member-card-status{display:grid;gap:8px;padding:14px;background:var(--cp-control);border:1px solid var(--cp-edge);border-radius:12px;min-width:0}
+.member-card-photo{width:min(520px,100%)}
+.member-full-photo{display:block;max-width:100%;width:min(420px,100%);max-height:65dvh;object-fit:contain;margin:0 auto;border-radius:12px;background:var(--cp-control)}
+.member-photo-name{text-align:center;font-size:14px}
+.member-status-input{display:flex;gap:8px;align-items:center}
+.member-status-input input[name=emoji]{width:58px;flex:0 0 58px;text-align:center;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;font-size:21px;padding:8px 5px}
+.member-status-input input[name=text]{flex:1;min-width:0}
+.member-status-error{color:#e77979;margin:0;overflow-wrap:anywhere}
+@media(max-width:500px){.member-card{padding:16px;gap:13px}.member-card-hero .av.big{width:70px;height:70px}}

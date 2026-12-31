@@ -340,3 +340,17 @@ test("delivery acknowledgements run during unrelated writes and are not postpone
  assert.deepEqual([...requests[0].seen],["seen"]);assert.deepEqual([...requests[0].delivered],["delivered"]);
  assert.deepEqual([...c.messages[0].seen_by],["Member"]);assert.deepEqual([...c.messages[1].delivered_to],["Member"]);
 });
+
+test("profile status editor allows custom content only and safely renders teammates' active statuses",()=>{
+ const photo="data:image/jpeg;base64,YQ==",person={name:"Member",role:"Member",photo,color:"#345678",customStatus:{text:"<hello>",emoji:"👩🏽‍💻",expiresAt:null}};
+ const c=vm.createContext({document:{addEventListener(){}},me:()=>"Member",member:()=>person,cloud:{},presenceOf:()=>"Online",safePhoto:p=>p===photo?p:"",esc:s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;"),icon:()=>"",avatar:()=>"<span>avatar</span>"});
+ vm.runInContext(slice("function activeCustomStatus(","let removalTimer;"),c);
+ assert.equal(c.activeCustomStatus(person,100),person.customStatus);
+ assert.equal(c.activeCustomStatus({...person,customStatus:{...person.customStatus,expiresAt:100}},100),null);
+ assert.equal(c.statusEmojiValid("👩🏽‍💻"),true);assert.equal(c.statusEmojiValid("😀😀"),false);assert.equal(c.statusEmojiValid("a"),false);
+ assert.equal(c.customStatusExpiry("hour",null,100),3600100);assert.equal(c.customStatusExpiry("four-hours",null,100),14400100);assert.equal(c.customStatusExpiry("never",null,100),null);
+ assert.match(c.profileCardHTML(person),/&lt;hello&gt;/);assert.match(c.profileCardHTML(person),/data-member-action="photo"/);assert.match(c.profileCardHTML(person),/data-member-action="edit-status"/);
+ const other={...person,name:"Someone else"};assert.doesNotMatch(c.profileCardHTML(other),/data-member-action="edit-status"/);
+ assert.match(c.profilePhotoHTML(other),/data:image\/jpeg;base64,YQ==/);assert.doesNotMatch(c.profilePhotoHTML({...other,photo:"javascript:bad"}),/javascript:/);
+ assert.match(c.statusEditorHTML(person),/name="text"/);assert.match(c.statusEditorHTML(person),/name="emoji"/);assert.match(c.statusEditorHTML(person),/Until I clear it/);
+});

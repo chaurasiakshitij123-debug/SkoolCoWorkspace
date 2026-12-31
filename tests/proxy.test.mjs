@@ -446,3 +446,29 @@ test("revision probe reads only version and initialized from the existing server
  let request;const store=new SupabaseStore({url:"https://xyz.supabase.co",key:"sb_secret_test",secret},async(url,opts)=>{request={url,opts};return Response.json([{version:42,initialized:true}])});
  assert.equal(await store.metaVersion(),42);assert.match(request.url,/\/rest\/v1\/campus_meta_v1\?id=eq\.1&select=version,initialized$/);assert.equal(request.opts.headers.apikey,"sb_secret_test");
 });
+
+test("custom statuses belong to their authenticated author, sync to teammates, expire and clear",async()=>{
+ const store=new MemoryStore(),a=await login(store,"palak"),b=await login(store,"kshitij");
+ const sync=token=>call(store,token,{action:"sync",featureVersion:10,clientVersion:8});
+ const set=(data)=>call(store,b,{action:"customStatus",op:"set",text:"Working on a reel",emoji:"👩🏽‍💻",duration:"hour",...data});
+ const t=Date.now(),result=await set({username:"palak"});assert.equal(result.ok,true,result.error);
+ assert.ok(result.customStatus.expiresAt>=t+3600000&&result.customStatus.expiresAt<=Date.now()+3600000);
+ for(const token of [a,b]){
+  const profiles=(await sync(token)).profiles;
+  assert.deepEqual(profiles.find(p=>p.name==="Kshitij").customStatus,result.customStatus);
+  assert.equal(profiles.find(p=>p.name==="Palak").customStatus,null);
+ }
+ for(const invalid of [{text:"x".repeat(121)},{text:"line\nbreak"},{text:"",emoji:""},{emoji:"abc"},{emoji:"😀😀"},{duration:"forever"}]){
+  assert.equal((await set(invalid)).ok,false);
+ }
+ const keep=await set({text:"Editing",duration:"keep"});assert.equal(keep.customStatus.expiresAt,result.customStatus.expiresAt);
+ const today=await set({duration:"today"});assert.equal((today.customStatus.expiresAt+19800000)%86400000,0);
+ const permanent=await set({duration:"never",emoji:"",text:"Available"});assert.equal(permanent.customStatus.expiresAt,null);
+ assert.equal((await run(store,{action:"customStatus",op:"clear"})).code,"unauthorized");
+ store.data.records.users.find(u=>u.username==="kshitij").customStatus.expiresAt=Date.now()-1;
+ assert.equal((await sync(a)).profiles.find(p=>p.name==="Kshitij").customStatus,null);
+ assert.equal((await set({duration:"keep"})).ok,false);
+ assert.equal((await call(store,b,{action:"customStatus",op:"clear"})).customStatus,null);
+ assert.equal((await sync(a)).profiles.find(p=>p.name==="Kshitij").customStatus,null);
+ assert.equal(store.data.records.users.find(u=>u.username==="kshitij").customStatus,undefined);
+});
