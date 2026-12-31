@@ -372,3 +372,14 @@ button:not(:disabled):active{filter:brightness(.91)}
 .photo-crop-actions{gap:10px;flex-wrap:wrap}
 .member-photo-frame{position:relative;overflow:hidden;width:min(420px,100%,65dvh);aspect-ratio:1;justify-self:center;border-radius:12px;background:var(--cp-control)}
 .member-photo-frame .crop-original{position:absolute;max-width:none;max-height:none;margin:0;object-fit:fill;border-radius:0;display:block}
+
+
+/* Layout 02: custom status uses the existing subtitle line, with no added header height. */
+.chat-title .chat-custom-status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.member-status-input .status-emoji-trigger{width:54px;flex:0 0 54px;font-size:23px;line-height:1.2;padding:8px 4px;font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+.status-emoji-picker{display:flex;flex-direction:column;gap:8px;padding:9px;border:1px solid var(--cp-edge);border-radius:10px;background:var(--cp-control);min-width:0}
+.status-emoji-picker[hidden],.status-emoji-picker [hidden]{display:none}
+.status-emoji-picker .emoji-picker-items{max-height:min(215px,30dvh);min-height:80px}
+.status-emoji-picker .emoji-tone-row{flex-wrap:wrap}
+.status-emoji-picker .status-emoji-remove{margin-left:auto;white-space:nowrap}
+.status-emoji-picker .emoji-categories button[aria-pressed=true]{background:#49b4ad29;outline:1px solid var(--cp-accent)}

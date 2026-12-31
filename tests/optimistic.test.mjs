@@ -100,7 +100,8 @@ test("ten pin colors, valid custom colors and contrast on bright and dark paper"
 
 test("chat headers render for both roles and role controls are admin-only",()=>{
  const c=vm.createContext({cloudProfiles:[{name:"Other",role:"Member",username:"other",active:true},{name:"Admin",role:"Admin",username:"admin",active:true}],cloud:{username:"admin"},chatWith:"Team",me:()=>"Admin",groupFor:()=>null,channelAvatar:()=>"",channelName:n=>n,esc:s=>String(s),icon:()=>"",typingNames:[],member:()=>({role:"Member"}),supportsV06:()=>true,supportsV08:()=>true,supportsV09:()=>true,isAdmin:()=>false});
- vm.runInContext(source.split("\n").find(line=>line.startsWith("function chatHeader()")),c);
+ vm.runInContext(slice("function activeCustomStatus(","function statusEmojiValid("),c);
+ vm.runInContext(slice("function chatHeaderStatus(","function webChatSlug("),c);
  for(const chat of ["Team","Other","Admin"]){c.chatWith=chat;assert.ok(c.chatHeader().includes("Chat options"));assert.ok(!c.chatHeader().includes("chat-role-button"))}
  c.isAdmin=()=>true;c.chatWith="Other";assert.ok(c.chatHeader().includes("Make admin"));
  c.chatWith="Admin";assert.ok(!c.chatHeader().includes("chat-role-button"));
@@ -391,4 +392,35 @@ test("enlarged cropped picture renders the selected region from the unmodified o
  assert.match(cropped,/member-photo-frame/);assert.match(cropped,/width:200%;height:200%;left:-50%;top:-50%/);
  assert.match(cropped,/src="\/api\/workspace\?media=/);
  assert.doesNotMatch(c.profilePhotoHTML({...person,photoCrop:{x:"0",y:0,w:1,h:1}}),/member-photo-frame/);
+});
+
+test("layout 02 displays only the current direct conversation custom status, respecting expiry and typing",()=>{
+ const people={Member:{role:"Member",customStatus:{emoji:"⚡",text:"Editing <reel>",expiresAt:200}},Admin:{role:"Admin"}};
+ const c=vm.createContext({member:n=>people[n]||{},me:()=>"Member",cloudProfiles:[],chatWith:"Member",groupFor:()=>null,typingNames:[],channelName:()=>"You",channelAvatar:()=>"",esc:s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;"),icon:()=>"",supportsV06:()=>true,supportsV08:()=>true,supportsV09:()=>true,isAdmin:()=>false});
+ vm.runInContext(slice("function activeCustomStatus(","function statusEmojiValid("),c);
+ vm.runInContext(slice("function chatHeaderStatus(","function webChatSlug("),c);
+ assert.equal(c.chatHeaderStatus("Member",null,[],100).text,"⚡ Editing <reel>");
+ assert.equal(c.chatHeaderStatus("Member",null,[],200).text,"Private saved messages");
+ assert.equal(c.chatHeaderStatus("Member",null,["Member"],100).text,"Member typing…");
+ assert.equal(c.chatHeaderStatus("Team",null,[],100).text,"Team conversation");
+ assert.equal(c.chatHeaderStatus("group:x",{members:["a","b"]},[],100).text,"2 members");
+ assert.equal(c.chatHeaderStatus("Admin",null,[],100).custom,false);
+ people.Member.customStatus.expiresAt=null;
+ assert.match(c.chatHeader(),/chat-custom-status" id="chat-typing" title="⚡ Editing &lt;reel&gt;">⚡ Editing &lt;reel&gt;/);
+ people.Member.customStatus=null;assert.doesNotMatch(c.chatHeader(),/chat-custom-status/);
+});
+test("status selector sets or clears a single emoji without inserting in chat or changing status text",()=>{
+ const panel={hidden:false},trigger={textContent:"🙂",setAttribute(){},focus(){}},field={value:""},text={value:"Working"};
+ const form={elements:{emoji:field,text},querySelector:s=>s.includes("picker")?panel:trigger};
+ const c=vm.createContext({reactionEmoji:[],document:{addEventListener(){}},localStorage:{getItem:()=>null,setItem(){}}});
+ vm.runInContext(slice("function statusEmojiValid(","function customStatusExpiry("),c);
+ vm.runInContext(slice("const composerEmoji=","function messageMediaHTML("),c);
+ assert.equal(c.chooseStatusEmoji(form,"👩🏽‍💻"),true);assert.equal(field.value,"👩🏽‍💻");assert.equal(trigger.textContent,"👩🏽‍💻");assert.equal(panel.hidden,true);
+ assert.equal(c.chooseStatusEmoji(form,"😀😀"),false);assert.equal(field.value,"👩🏽‍💻");
+ assert.equal(c.chooseStatusEmoji(form,""),true);assert.equal(field.value,"");assert.equal(trigger.textContent,"🙂");assert.equal(text.value,"Working");
+});
+test("chat and status emoji pickers share one catalog request",async()=>{
+ let calls=0;const c=vm.createContext({reactionEmoji:[],document:{addEventListener(){}},localStorage:{getItem:()=>null,setItem(){}},fetch:async()=>{calls++;return {ok:true,json:async()=>({groups:{"Smileys & Emotion":[["😀","grinning face"]]}})}}});
+ vm.runInContext(slice("const composerEmoji=","function messageMediaHTML("),c);
+ const [a,b]=await Promise.all([c.ensureEmojiData(),c.ensureEmojiData()]);assert.equal(calls,1);assert.equal(a,b);assert.equal(await c.ensureEmojiData(),a);assert.equal(calls,1);
 });

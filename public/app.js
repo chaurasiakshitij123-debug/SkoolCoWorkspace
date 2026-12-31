@@ -231,7 +231,15 @@ async function loadEarlier(){
 
 var hiddenChats=new Set();
 function contactHTML(){let ch=sortedChannels();if(!ch.includes(chatWith))chatWith="Team";return '<div class="chat-list-top"><h2>Chat</h2>'+(supportsV08()?'<div class="row"><button class="icon-btn" data-act="chat-search" title="Search messages">'+icon("search")+'</button><button class="icon-btn" data-act="starred-all" title="Starred messages">'+icon("star")+'</button><button class="icon-btn" data-act="brand-library" title="Brand library">▤</button>'+(isAdmin()?'<button class="icon-btn" data-act="group-create" title="Create group">'+icon("plus")+'</button>':'')+'</div>':"")+'</div>'+(supportsV08()?'<button class="button small new-chat-button" data-act="new-chat">'+icon("plus")+' New chat</button>':'')+(hiddenChats.size?'<button class="button small hidden-list" data-act="hidden-list">Hidden chats ('+hiddenChats.size+')</button>':'')+ch.filter(n=>!hiddenChats.has(n)&&!pendingDeletes.has(n)&&(!deletedChats.has(n)||thread(n).length)).map(n=>{let last=thread(n).at(-1);return '<button class="contact '+(chatWith===n?"active":"")+'" data-act="channel" data-val="'+esc(n)+'">'+channelAvatar(n)+'<div class="contact-text"><b>'+esc(channelName(n))+(isConversationPinned(n)?'<span class="conversation-pin" title="Pinned conversation">'+icon("pin")+'</span>':"")+(n!==me()&&!groupFor(n)&&n!=="Team"&&member(n).role==="Admin"?' <span class="mini-role">Admin</span>':"")+'</b><small>'+esc(last?(last.sender===me()?"You: ":"")+(last.deleted?"Message deleted":last.body||last.attachment?.name||"Attachment"):(n===me()?"Your private saved messages":n==="Team"?employees.length+" members":groupFor(n)?groupFor(n).members.length+" members":"No messages yet"))+'</small></div><time>'+ (last?formatTime(last.created_at):"")+countBadge(n)+'</time></button>'}).join("")}
-function chatHeader(){let target=cloudProfiles.find(x=>x.name===chatWith&&x.active&&!x.removed&&!x.owner&&x.username!=="palak"),g=groupFor(chatWith);return '<button class="icon-btn mobile-chat-back" data-act="chat-back" aria-label="Back to chats">'+icon("left")+'</button><button type="button" class="chat-avatar-button" data-act="chat-info" aria-label="Conversation information">'+channelAvatar(chatWith)+'</button><div class="chat-title"><strong>'+esc(channelName(chatWith))+'</strong><span class="sub" id="chat-typing">'+esc(typingNames.length?typingNames.join(", ")+" typing…":g?g.members.length+" members":chatWith==="Team"?"Team conversation":chatWith===me()?"Private saved messages":member(chatWith).role==="Admin"?"Administrator · Private chat":"Private conversation")+'</span></div>'+'<button type="button" class="button small conversation-actions" data-act="chat-options" data-val="'+esc(chatWith)+'" title="Conversation options">Chat options ▾</button>'+(supportsV09()?'<button class="icon-btn" data-act="chat-search-current" title="Search this conversation">'+icon("search")+'</button>':"")+(supportsV08()?'<button class="icon-btn" data-act="chat-info" title="Conversation information">'+icon("info")+'</button>':"")+(supportsV06()&&isAdmin()&&target?.username&&target.username!==cloud?.username?'<button class="button small chat-role-button" data-act="role-change" data-val="'+esc(target.username)+'" data-operation="'+(target.role==="Admin"?"demote":"promote")+'">'+(target.role==="Admin"?"Make employee":"Make admin")+'</button>':"")}
+function chatHeaderStatus(channel,g,typing,time=Date.now()){
+ if(typing.length)return {text:typing.join(", ")+" typing…",custom:false};
+ if(g)return {text:g.members.length+" members",custom:false};
+ if(channel==="Team")return {text:"Team conversation",custom:false};
+ const person=member(channel),status=activeCustomStatus(person,time);
+ if(status)return {text:[status.emoji,status.text].filter(Boolean).join(" "),custom:true};
+ return {text:channel===me()?"Private saved messages":person.role==="Admin"?"Administrator · Private chat":"Private conversation",custom:false};
+}
+function chatHeader(){let target=cloudProfiles.find(x=>x.name===chatWith&&x.active&&!x.removed&&!x.owner&&x.username!=="palak"),g=groupFor(chatWith),line=chatHeaderStatus(chatWith,g,typingNames);return '<button class="icon-btn mobile-chat-back" data-act="chat-back" aria-label="Back to chats">'+icon("left")+'</button><button type="button" class="chat-avatar-button" data-act="chat-info" aria-label="Conversation information">'+channelAvatar(chatWith)+'</button><div class="chat-title"><strong>'+esc(channelName(chatWith))+'</strong><span class="sub'+(line.custom?" chat-custom-status":"")+'" id="chat-typing"'+(line.custom?' title="'+esc(line.text)+'"':"")+'>'+esc(line.text)+'</span></div>'+'<button type="button" class="button small conversation-actions" data-act="chat-options" data-val="'+esc(chatWith)+'" title="Conversation options">Chat options ▾</button>'+(supportsV09()?'<button class="icon-btn" data-act="chat-search-current" title="Search this conversation">'+icon("search")+'</button>':"")+(supportsV08()?'<button class="icon-btn" data-act="chat-info" title="Conversation information">'+icon("info")+'</button>':"")+(supportsV06()&&isAdmin()&&target?.username&&target.username!==cloud?.username?'<button class="button small chat-role-button" data-act="role-change" data-val="'+esc(target.username)+'" data-operation="'+(target.role==="Admin"?"demote":"promote")+'">'+(target.role==="Admin"?"Make employee":"Make admin")+'</button>':"")}
 function webChatSlug(n,label){
  const raw=label||groupFor(n)?.name||n;
  return raw.trim().replace(/[^\p{L}\p{N}_.-]+/gu,"-").replace(/^-+|-+$/g,"").replace(/\.+$/,"")||n.replace(":","-")
@@ -337,7 +345,7 @@ function profilePhotoHTML(p){
 }
 function statusEditorHTML(p){
  const s=activeCustomStatus(p),durations=[...(s?[["keep","Keep current expiry"]]:[]),["hour","1 hour"],["four-hours","4 hours"],["today","Today (IST)"],["never","Until I clear it"]];
- return '<header class="member-card-top member-photo-top"><button type="button" class="button small" data-member-action="back">'+icon("left")+' Profile</button><button type="button" class="icon-btn" data-member-action="close" aria-label="Close status editor">'+icon("close")+'</button></header><h2>Set custom status</h2><form id="member-status-form"><div class="field"><label for="member-status-text">Status</label><div class="member-status-input"><input name="emoji" aria-label="Optional emoji" maxlength="64" placeholder="🙂" value="'+esc(s?.emoji||"")+'"><input id="member-status-text" name="text" maxlength="120" placeholder="What are you up to?" value="'+esc(s?.text||"")+'"></div><small class="sub">Write your own status. Type or paste any emoji (optional).</small></div><div class="field"><label for="member-status-expiry">Clear after</label><select id="member-status-expiry" name="duration" data-native-control="true">'+durations.map(([v,label])=>'<option value="'+v+'" '+(v===(s?"keep":"today")?'selected':'')+'>'+label+'</option>').join("")+'</select></div><p class="member-status-error" role="alert" hidden></p><div class="actions">'+(s?'<button type="button" class="button" data-member-action="clear-status">Clear status</button>':'')+'<button type="submit" class="button primary">Save status</button></div></form>';
+ return '<header class="member-card-top member-photo-top"><button type="button" class="button small" data-member-action="back">'+icon("left")+' Profile</button><button type="button" class="icon-btn" data-member-action="close" aria-label="Close status editor">'+icon("close")+'</button></header><h2>Set custom status</h2><form id="member-status-form"><div class="field"><label for="member-status-text">Status</label><div class="member-status-input"><input type="hidden" name="emoji" value="'+esc(s?.emoji||"")+'"><button type="button" class="button status-emoji-trigger" data-member-action="status-emoji" aria-controls="status-emoji-picker" aria-expanded="false" aria-label="Choose status emoji">'+esc(s?.emoji||"🙂")+'</button><input id="member-status-text" name="text" maxlength="120" placeholder="What are you up to?" value="'+esc(s?.text||"")+'"></div><div id="status-emoji-picker" class="status-emoji-picker" hidden></div><small class="sub">Write your own status and optionally choose an emoji.</small></div><div class="field"><label for="member-status-expiry">Clear after</label><select id="member-status-expiry" name="duration" data-native-control="true">'+durations.map(([v,label])=>'<option value="'+v+'" '+(v===(s?"keep":"today")?'selected':'')+'>'+label+'</option>').join("")+'</select></div><p class="member-status-error" role="alert" hidden></p><div class="actions">'+(s?'<button type="button" class="button" data-member-action="clear-status">Clear status</button>':'')+'<button type="submit" class="button primary">Save status</button></div></form>';
 }
 function refreshMemberProfile(){
  const layer=$("#campus-member-layer");if(!layer||!memberProfileView)return;
@@ -355,7 +363,7 @@ function openMemberProfile(name,mode="card",trigger=null){
   layer.addEventListener("click",e=>{
    e.stopPropagation();if(e.target===layer){closeMemberProfile();return}
    const b=e.target.closest("[data-member-action]");if(!b||!memberProfileView)return;const n=memberProfileView.name;
-   switch(b.dataset.memberAction){case "close":closeMemberProfile();break;case "photo":openMemberProfile(n,"photo");break;case "back":openMemberProfile(n);break;case "edit-status":openMemberProfile(n,"edit");break;case "clear-status":submitMemberStatus(true);break}
+   switch(b.dataset.memberAction){case "close":closeMemberProfile();break;case "photo":openMemberProfile(n,"photo");break;case "back":openMemberProfile(n);break;case "edit-status":openMemberProfile(n,"edit");break;case "clear-status":submitMemberStatus(true);break;case "status-emoji":toggleStatusEmojiPicker(layer.querySelector("#member-status-form"));break}
   });
   layer.addEventListener("error",e=>{if(e.target.matches?.(".member-full-photo:not(.legacy-profile-photo)")){const message=document.createElement("p");message.className="sub member-photo-name";message.textContent="Could not load the original image. Reopen the photo to retry.";(e.target.closest(".member-photo-frame")||e.target).replaceWith(message)}},true);
   layer.addEventListener("submit",e=>{if(e.target.id==="member-status-form"){e.preventDefault();e.stopPropagation();submitMemberStatus(false)}});
@@ -392,7 +400,7 @@ async function submitMemberStatus(clear){
    state.profiles[name]={...state.profiles[name],customStatus};await save();
   }
   const p=employees.find(x=>x.name===name);if(p)p.customStatus=customStatus;
-  if(started){const panel=$("#custom-status-panel");if(panel)updateHTML(panel,customStatusPanelHTML())}
+  if(started){const panel=$("#custom-status-panel");if(panel)updateHTML(panel,customStatusPanelHTML());if(page==="Chat")updateTyping()}
   if(form.isConnected&&memberProfileView?.name===name&&memberProfileView.mode==="edit")openMemberProfile(name);
   if(session)scheduleSendSync();
  }catch(e){if(form.isConnected){error.textContent=e.message;error.hidden=false}}
@@ -410,9 +418,9 @@ document.addEventListener("keydown",e=>{
  if(photoCropDialog){if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();closePhotoCrop()}return}
  const layer=$("#campus-member-layer");
  if(layer){
-  if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();closeMemberProfile();return}
+  if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();const picker=layer.querySelector("#status-emoji-picker");if(picker&&!picker.hidden)closeStatusEmojiPicker(layer.querySelector("#member-status-form"),true);else closeMemberProfile();return}
   if(e.key==="Tab"){
-   const list=[...layer.querySelectorAll("button:not([disabled]),input:not([disabled]),select:not([disabled])")];const first=list[0],last=list.at(-1);
+   const list=[...layer.querySelectorAll("button:not([disabled]),input:not([disabled]),select:not([disabled])")].filter(el=>el.getClientRects().length);const first=list[0],last=list.at(-1);
    if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus()}
   }
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();e.stopImmediatePropagation()}return;
@@ -905,6 +913,11 @@ function emojiRows(data,category,search,tone,recent){
  if(!q&&category!=="Recent"&&category!=="Component"&&tone!=="all")rows=rows.filter(([e])=>!emojiTones.some(t=>e.includes(t))||tone!=="base"&&e.includes(tone));
  return rows;
 }
+function ensureEmojiData(){
+ if(emojiPickerState.data)return Promise.resolve(emojiPickerState.data);
+ if(!emojiPickerState.loading)emojiPickerState.loading=fetch("emoji-data.json?v=campus119",{cache:"force-cache"}).then(r=>{if(!r.ok)throw Error("Emoji data unavailable");return r.json()}).then(d=>{emojiPickerState.data=d.groups;return d.groups}).finally(()=>emojiPickerState.loading=null);
+ return emojiPickerState.loading;
+}
 function refreshEmojiGrid(){
  const panel=$("#emoji-picker");if(!panel||panel.hidden)return;
  const {data,category,tone,search}=emojiPickerState,grid=panel.querySelector(".emoji-picker-items");if(!grid)return;
@@ -924,9 +937,38 @@ function emojiMenu(){
  panel.querySelectorAll("[data-emoji-category]").forEach(b=>b.onclick=()=>{emojiPickerState.category=b.dataset.emojiCategory;emojiPickerState.search="";input.value="";refreshEmojiGrid()});
  panel.querySelector("[data-emoji-close]").onclick=()=>{panel.hidden=true};
  refreshEmojiGrid();
- if(!emojiPickerState.data&&!emojiPickerState.loading){
-  emojiPickerState.loading=fetch("emoji-data.json?v=campus119",{cache:"force-cache"}).then(r=>{if(!r.ok)throw Error("Emoji data unavailable");return r.json()}).then(d=>{emojiPickerState.data=d.groups;refreshEmojiGrid()}).catch(()=>{if(!panel.hidden)toast("Full emoji collection unavailable. Reopen to retry.")}).finally(()=>emojiPickerState.loading=null);
- }
+ if(!emojiPickerState.data)ensureEmojiData().then(refreshEmojiGrid).catch(()=>{if(!panel.hidden)toast("Full emoji collection unavailable. Reopen to retry.")});
+}
+function closeStatusEmojiPicker(form,focus=false){
+ const panel=form?.querySelector("#status-emoji-picker"),trigger=form?.querySelector(".status-emoji-trigger");if(!panel||!trigger)return;
+ panel.hidden=true;trigger.setAttribute("aria-expanded","false");if(focus)trigger.focus({preventScroll:true});
+}
+function chooseStatusEmoji(form,emoji){
+ if(!form||!statusEmojiValid(emoji))return false;
+ const field=form.elements.emoji,trigger=form.querySelector(".status-emoji-trigger");if(!field||!trigger)return false;
+ field.value=emoji;trigger.textContent=emoji||"🙂";trigger.setAttribute("aria-label",emoji?"Change status emoji: "+emoji:"Choose status emoji");
+ if(emoji)rememberEmoji(emoji);closeStatusEmojiPicker(form,true);return true;
+}
+function toggleStatusEmojiPicker(form){
+ const panel=form?.querySelector("#status-emoji-picker"),trigger=form?.querySelector(".status-emoji-trigger");if(!panel||!trigger||trigger.disabled)return;
+ if(!panel.hidden){closeStatusEmojiPicker(form,true);return}
+ panel.hidden=false;trigger.setAttribute("aria-expanded","true");
+ let category=recentEmojis().length?"Recent":"Smileys & Emotion",tone="base",search="";
+ panel.innerHTML='<div class="emoji-picker-header"><input type="search" class="emoji-search" aria-label="Search status emojis" placeholder="Search emojis"><button type="button" class="icon-btn" data-status-emoji-close aria-label="Close emoji picker">×</button></div><div class="emoji-categories">'+emojiCategories.map(([name,e])=>'<button type="button" data-status-category="'+esc(name)+'" aria-label="'+esc(name)+'" title="'+esc(name)+'">'+e+'</button>').join("")+'</div><div class="emoji-tone-row"><label for="status-emoji-tone">Skin tone</label><select id="status-emoji-tone" data-native-control="true"><option value="base">Default</option>'+emojiTones.map((e,i)=>'<option value="'+e+'">'+e+' Tone '+(i+1)+'</option>').join("")+'<option value="all">All variants</option></select><button type="button" class="button small status-emoji-remove">No emoji</button></div><div class="emoji-grid emoji-picker-items" role="group" aria-label="Status emojis"></div><small class="sub status-emoji-load-error" hidden>Full selection unavailable. Reopen to retry.</small>';
+ const input=panel.querySelector(".emoji-search"),select=panel.querySelector("#status-emoji-tone"),grid=panel.querySelector(".emoji-picker-items");
+ const draw=()=>{
+  if(panel.hidden||!panel.isConnected)return;
+  const rows=(emojiPickerState.data?emojiRows(emojiPickerState.data,category,search,tone,recentEmojis()):composerEmoji.map(e=>[e,e])).filter(([e])=>statusEmojiValid(e));
+  grid.innerHTML=rows.length?rows.map(([e,name])=>'<button type="button" class="emoji-button" data-status-emoji-value="'+esc(e)+'" title="'+esc(name)+'" aria-label="'+esc(name)+'">'+esc(e)+'</button>').join(""):'<div class="sub emoji-empty">No emojis found</div>';
+  panel.querySelectorAll("[data-status-category]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.statusCategory===category)));grid.scrollTop=0;
+ };
+ input.oninput=()=>{search=input.value;draw()};input.onkeydown=e=>{if(e.key==="Enter")e.preventDefault()};select.onchange=()=>{tone=select.value;draw()};
+ panel.querySelectorAll("[data-status-category]").forEach(b=>b.onclick=()=>{category=b.dataset.statusCategory;search="";input.value="";draw()});
+ panel.querySelector("[data-status-emoji-close]").onclick=()=>closeStatusEmojiPicker(form,true);
+ panel.querySelector(".status-emoji-remove").onclick=()=>chooseStatusEmoji(form,"");
+ grid.onclick=e=>{const b=e.target.closest("[data-status-emoji-value]");if(b&&!memberStatusSaving)chooseStatusEmoji(form,b.dataset.statusEmojiValue)};
+ draw();if(!emojiPickerState.data)ensureEmojiData().then(draw).catch(()=>{if(!panel.hidden)panel.querySelector(".status-emoji-load-error").hidden=false});
+ input.focus({preventScroll:true});
 }
 function insertEmoji(e){
  const input=$('#chat-form textarea[name="body"]');if(!input||typeof e!=="string"||!e)return;
@@ -1696,7 +1738,7 @@ function typewriter(el){
  function frame(time){if(!el.isConnected)return;if(start===null)start=time;const count=Math.min(chars.length,Math.ceil((time-start)/duration*chars.length));reveal.textContent=chars.slice(0,count).join("");if(count<chars.length)requestAnimationFrame(frame);else caption.textContent=original}
  requestAnimationFrame(frame);
 }
-function updateTyping(){const el=$("#chat-typing");if(!el)return;const g=groupFor(chatWith);el.textContent=typingNames.length?typingNames.join(", ")+" typing…":g?g.members.length+" members":chatWith==="Team"?"Team conversation":chatWith===me()?"Private saved messages":"Private conversation"}
+function updateTyping(){const el=$("#chat-typing");if(!el)return;const line=chatHeaderStatus(chatWith,groupFor(chatWith),typingNames);if(el.textContent!==line.text)el.textContent=line.text;el.classList.toggle("chat-custom-status",line.custom);if(line.custom){if(el.title!==line.text)el.title=line.text}else if(el.hasAttribute("title"))el.removeAttribute("title")}
 function stopTyping(notifyServer=true){clearTimeout(typingTimer);if(supportsV08()&&typingLast){typingLast=0;if(notifyServer!==false)googleCall({action:"typing",channel:chatWith,active:false}).catch(()=>{})}}
 function typingActivity(){if(!supportsV08()||chatWith===me())return;const n=Date.now();if(n-typingLast>=5500){typingLast=n;googleCall({action:"typing",channel:chatWith,active:true}).catch(()=>{})}clearTimeout(typingTimer);typingTimer=setTimeout(stopTyping,4500)}
 function conversationOptions(n){
@@ -2035,7 +2077,7 @@ document.addEventListener("scroll",e=>{if(e.target?.matches?.(".chat-messages"))
 window.addEventListener("focus",()=>{if(started){if(page==="Chat")queueReceipts();if(!syncing&&!activeWrites&&Date.now()-lastSyncAttempt>250)pull()}});window.addEventListener("online",()=>{if(started&&!syncing)pull()})
 setInterval(()=>{
  if(!started)return
- if(memberProfileView)refreshMemberProfile();const statusPanel=$("#custom-status-panel");if(statusPanel)updateHTML(statusPanel,customStatusPanelHTML());
+ if(memberProfileView)refreshMemberProfile();const statusPanel=$("#custom-status-panel");if(statusPanel)updateHTML(statusPanel,customStatusPanelHTML());if(page==="Chat")updateTyping();
  if(page==="Home"&&!activeModal&&tasks.some(t=>t.status==="Done"&&Math.abs(Date.now()-completed(t)-259200000)<1100))render()
  let changed=false
  for(const m of messages)if(m.pinned&&m.pinUntil&&m.pinUntil<=Date.now()){m.pinned=false;changed=true}
