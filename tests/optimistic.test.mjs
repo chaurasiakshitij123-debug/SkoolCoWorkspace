@@ -519,3 +519,24 @@ test("circular magnifier geometry centers the exact image region for contain, co
  g=ctx.magnifierGeometry(rect,400,200,"fill",10,20,2);assert.equal(g.offsetX,0);assert.equal(g.offsetY,0);
  assert.doesNotMatch(source,/marker\.dataset\.qolZoom/);
 });
+
+test("theme geometry override uses a shared profile header, and task/status and brand spacing are scoped",()=>{
+ const css=fs.readFileSync(new URL("../public/campus3.css",import.meta.url),"utf8");
+ const patch=css.slice(css.indexOf("/* Campus 1.0.26"));
+ assert.match(patch,/:root\[data-theme\] \.profile-head\{padding:17px;[^}]*margin-bottom:12px/);
+ assert.match(patch,/@media\(max-width:760px\)\{\s*:root\[data-theme\] \.profile-head\{padding:12px\}/);
+ assert.match(patch,/:root\[data-theme\] \.photo-picker\{background:var\(--cp-control\);[^}]*color:var\(--ink\)/);
+ assert.match(patch,/#overlay \.task-detail-state\{margin:12px 0 14px;gap:10px 12px/);
+ assert.match(patch,/#v10-brand-form>\.media-progress\{display:block;[^}]*margin:10px 0 0/);
+});
+test("brand uploads announce start, actual progress and completion without changing upload behavior",async()=>{
+ const updates=[],progress={set textContent(v){updates.push(v)}},session={},file={name:"logo.png",size:100};
+ const form={id:"v10-brand-form",querySelector:s=>s===".media-progress"?progress:null};
+ const c=vm.createContext({supportsV06:()=>true,mediaLoading:false,cancelUpload:false,validateMedia:()=>"image/png",formMedia:new Map(),uploadResume:new Map(),cloud:session,uid:()=>"upload-id",capturedMedia:async()=>{},uploadFileParts:async(f,m,id,send,check,report)=>{check();report(0);report(50);report(100);return {id}},cacheMedia(){},Blob});
+ vm.runInContext(slice("async function uploadMedia(","function attachmentHTML("),c);
+ assert.equal(await c.uploadMedia(form,file),"upload-id");
+ assert.deepEqual(updates,["Preparing upload…","Starting upload…","Uploading 50%","Uploading 100%","Uploaded"]);
+ assert.equal(c.mediaLoading,false);
+ assert.match(source,/class="media-progress" role="status" aria-live="polite"/);
+ assert.match(source,/progress\.textContent="Saving brand…"/);
+});
