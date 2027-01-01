@@ -492,3 +492,30 @@ test("QoL keyboard shortcuts do not intercept typing, IME, or modified keys",()=
  key(" ",{code:"Space",target:{matches:()=>false,closest:()=>null}});assert.equal(played,1);
  key("ArrowUp",{ctrlKey:true});assert.equal(edited,"last");
 });
+
+test("pointer morph drag reassigns another teammate's task to self, independent of source DOM and native drag",async()=>{
+ const events={},calls=[],errors=[],session={},task={id:"t",title:"Teammate reel",assignees:["Other"],status:"In progress"};
+ const cl=()=>({add(){},remove(){},contains(){return false}});
+ const node=(dataset={})=>({dataset,style:{},classList:cl(),isConnected:true,append(){},remove(){},setAttribute(){},getBoundingClientRect:()=>({left:10,top:20,width:200,height:50})});
+ const source=node({qolTask:"t"}),replacement=node({qolTask:"t"}),target=node({qolAssignee:"Member"});
+ source.closest=selector=>selector.includes("data-qol-task")?source:null;target.closest=()=>target;
+ const body=node();body.setPointerCapture=()=>{};body.hasPointerCapture=()=>false;
+ const add=(type,fn)=>{(events[type]??=[]).push(fn)};
+ const ctx=vm.createContext({started:true,tasks:[task],cloud:session,page:"Home",me:()=>"Member",taskPeople:()=>[{name:"Member"},{name:"Other"}],taskDragAllowed:t=>!!t&&t.status!=="Done"&&t.approval?.status!=="Pending",Date,Math,esc:String,avatar:()=>"",icon:()=>"",toast:e=>errors.push(e),render:()=>{},v08Call:async packet=>{calls.push(packet)},setTimeout:()=>0,window:{addEventListener:add,getSelection:()=>({removeAllRanges(){}})},document:{body,addEventListener:add,querySelectorAll:s=>s.includes("data-qol-task")?[replacement]:[],elementFromPoint:()=>target,createElement:()=>node()}});
+ vm.runInContext(slice("let qolDrag=null,qolDropPanel=null,","document.addEventListener(\"dblclick\""),ctx);
+ const pointer=(type,extra={})=>{const evt={target:source,button:0,buttons:1,pointerId:1,pointerType:"mouse",isPrimary:true,clientX:10,clientY:20,preventDefault(){},stopImmediatePropagation(){},...extra};for(const fn of events[type]||[])fn(evt)};
+ pointer("pointerdown");pointer("pointermove",{clientX:12,clientY:21});pointer("pointerup");assert.equal(calls.length,0,"ordinary click must not transfer");
+ pointer("pointerdown");assert.ok(vm.runInContext("qolTaskPress",ctx),"press");source.isConnected=false;pointer("pointermove",{clientX:100,clientY:100});assert.ok(vm.runInContext("qolDrag",ctx),"drag");pointer("pointerup",{target:body,clientX:100,clientY:100});
+ await new Promise(r=>setImmediate(r));assert.equal(calls.length,1,JSON.stringify(errors));assert.equal(calls[0].id,"t");assert.equal(calls[0].op,"transfer");assert.deepEqual(Array.from(calls[0].assignees),["Member"]);
+ pointer("pointerdown");pointer("pointermove",{clientX:100,clientY:100});pointer("pointercancel");assert.equal(calls.length,1,"cancel is not a transfer");
+});
+test("circular magnifier geometry centers the exact image region for contain, cover, and fill",()=>{
+ const ctx=vm.createContext({});vm.runInContext(slice("function magnifierGeometry(","function closeQolLens("),ctx);
+ const rect={left:10,top:20,width:200,height:200,right:210,bottom:220};
+ let g=ctx.magnifierGeometry(rect,400,200,"contain",110,120,2.5);
+ assert.equal(g.width,500);assert.equal(g.height,250);assert.equal(g.offsetX,250);assert.equal(g.offsetY,125);
+ assert.equal(ctx.magnifierGeometry(rect,400,200,"contain",110,30,2.5),null);
+ g=ctx.magnifierGeometry(rect,400,200,"cover",110,120,2);assert.equal(g.width,800);assert.equal(g.height,400);assert.equal(g.offsetX,400);
+ g=ctx.magnifierGeometry(rect,400,200,"fill",10,20,2);assert.equal(g.offsetX,0);assert.equal(g.offsetY,0);
+ assert.doesNotMatch(source,/marker\.dataset\.qolZoom/);
+});

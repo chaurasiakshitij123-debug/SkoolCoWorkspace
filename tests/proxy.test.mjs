@@ -541,3 +541,21 @@ test("QoL sync retains month-old active and pending tasks for other authorized t
  const sync={action:"sync",clientVersion:8,featureVersion:10};
  for(const token of [member,other,admin]){const r=await call(store,token,sync);assert.equal(r.ok,true);for(const id of ids)assert.ok(r.tasks.some(t=>t.id===id))}
 });
+
+test("member can transfer someone else's regular team task to themselves and back, while pending approval and admin privacy remain protected",async()=>{
+ const store=new MemoryStore(),admin=await login(store,"palak"),member=await login(store,"kshitij"),other=await login(store,"samarth");
+ const id=randomUUID(),row={id,title:"Other teammate task",description:"",kind:"Task",priority:"This week",brand:"",assignees:["Samarth"],status:"In progress",link:"",due:"2027-01-05"};
+ assert.equal((await call(store,other,{action:"mutate",table:"tasks",method:"POST",row})).ok,true);
+ const transfer=(token,name,task=id)=>call(store,token,{action:"taskAction",op:"transfer",id:task,assignees:[name]});
+ assert.equal((await transfer(member,"Kshitij")).ok,true);
+ for(const token of [member,other,admin]){
+  const s=await call(store,token,{action:"sync",clientVersion:8,featureVersion:10});assert.deepEqual(s.tasks.find(t=>t.id===id).assignees,["Kshitij"]);
+ }
+ assert.equal((await transfer(member,"Samarth")).ok,true);
+ assert.equal((await transfer(member,"Palak")).code,"forbidden");
+ assert.equal((await call(store,other,{action:"taskAction",op:"submit",id,event_id:randomUUID()})).ok,true);
+ assert.equal((await transfer(member,"Kshitij")).ok,false);
+ const privateId=randomUUID();
+ assert.equal((await call(store,admin,{action:"mutate",table:"tasks",method:"POST",row:{...row,id:privateId,assignees:["Palak"]}})).ok,true);
+ assert.equal((await transfer(member,"Kshitij",privateId)).code,"forbidden");
+});

@@ -166,11 +166,11 @@ function boards(action="person-note"){
  let actions='<div class="row wrap">'+(isAdmin()?btn("invite","Invite teammate","people"):"")+btn("pin-color","Pin color","edit")+btn("new-task","New task","plus")+'</div>';
  return '<div class="section-head between wrap"><h2>My pinboard</h2>'+actions+'</div><div class="notes">'+mobileNotes(action,mine)+(page==='Home'?boardSummary():'')+'</div><div class="section-head"><h2>Team pinboard</h2><div class="sub">Open a note to see assigned work and daily progress.</div></div><div class="notes">'+mobileNotes(action,team)+'</div>'+(!team.length?'<div class="blank">No other employee pinboards yet.</div>':"")
 }
-function mobileNotes(action,people){return people.filter(p=>isAdmin()||p.role!=="Admin").map((p,i)=>{let all=tasks.filter(t=>assigned(t,p.name)&&(page!=="Home"||recentTask(t))),open=taskOrder(all.filter(taskIsActive)),done=all.length-open.length,appearance=pinAppearance(p);return '<div class="paper-wrap" style="--i:'+i+';--enter:'+([-150,120,0,170,-130][i%5])+'px;--spin:'+([-14,12,-10,8][i%4])+'deg;--paper:'+esc(appearance.paper)+';--paper2:'+esc(appearance.shade)+';--pin:'+esc(appearance.pin)+';--note-ink:'+appearance.ink+';--rot:'+([-2,1.7,-1.5,2,1.5,-2.2,.7][i%7])+'deg"><div class="note-float"><div class="note-lift"><button class="note" data-act="'+action+'" data-val="'+esc(p.name)+'"><div class="note-person">'+avatar(p.name,'mini')+'<div><b>'+esc(p.name)+'</b><small>'+esc(p.role)+'</small></div></div><div class="note-summary"><div><strong>'+open.length+'</strong><span>Active tasks</span></div><div><strong>'+done+'</strong><span>Completed</span></div></div><div class="note-tasks'+(open.length>2?" qol-note-scroll":"")+'">'+(open.length?open.map(t=>'<div class="note-task" draggable="true" data-qol-task="'+esc(t.id)+'"><span class="paper-check"></span><div><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b>'+priorityTag(t)+'</div></div>').join(""):'<div class="note-tasks-empty dashed-empty">'+icon("check")+' No current tasks</div>')+'</div><div class="note-footer"><span>'+meanProgress(all)+'% complete</span>'+icon("arrow")+'</div><span class="paper-progress" style="--progress:'+ meanProgress(all)+'%"></span></button><span class="pin" aria-hidden="true"></span></div></div></div>'}).join("")}
+function mobileNotes(action,people){return people.filter(p=>isAdmin()||p.role!=="Admin").map((p,i)=>{let all=tasks.filter(t=>assigned(t,p.name)&&(page!=="Home"||recentTask(t))),open=taskOrder(all.filter(taskIsActive)),done=all.length-open.length,appearance=pinAppearance(p);return '<div class="paper-wrap" style="--i:'+i+';--enter:'+([-150,120,0,170,-130][i%5])+'px;--spin:'+([-14,12,-10,8][i%4])+'deg;--paper:'+esc(appearance.paper)+';--paper2:'+esc(appearance.shade)+';--pin:'+esc(appearance.pin)+';--note-ink:'+appearance.ink+';--rot:'+([-2,1.7,-1.5,2,1.5,-2.2,.7][i%7])+'deg"><div class="note-float"><div class="note-lift"><button class="note" data-qol-assignee="'+esc(p.name)+'" data-act="'+action+'" data-val="'+esc(p.name)+'"><div class="note-person">'+avatar(p.name,'mini')+'<div><b>'+esc(p.name)+'</b><small>'+esc(p.role)+'</small></div></div><div class="note-summary"><div><strong>'+open.length+'</strong><span>Active tasks</span></div><div><strong>'+done+'</strong><span>Completed</span></div></div><div class="note-tasks'+(open.length>2?" qol-note-scroll":"")+'">'+(open.length?open.map(t=>'<div class="note-task" data-qol-task="'+esc(t.id)+'"><span class="paper-check"></span><div><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b>'+priorityTag(t)+'</div></div>').join(""):'<div class="note-tasks-empty dashed-empty">'+icon("check")+' No current tasks</div>')+'</div><div class="note-footer"><span>'+meanProgress(all)+'% complete</span>'+icon("arrow")+'</div><span class="paper-progress" style="--progress:'+ meanProgress(all)+'%"></span></button><span class="pin" aria-hidden="true"></span></div></div></div>'}).join("")}
 function pendingApprovalsHome(){const pending=tasks.filter(t=>t.approval?.status==="Pending");return supportsV09()&&pending.length?'<section class="workflow approval-home"><div class="section-head between"><h2>Pending approvals · '+pending.length+'</h2></div>'+listTasks(pending)+'</section>':""}
 function home(){const mine=taskOrder(tasks.filter(t=>assigned(t,me())&&recentTask(t)));return '<div class="heading home-heading"><h1>Hello, <strong>'+esc(me())+'</strong>.</h1><p>Welcome back. Here’s what’s on the board today.</p></div>'+pendingApprovalsHome()+clockPanel()+boards()+'<div class="section-head between"><h2>My latest tasks</h2><button class="button small" data-act="my-work">View all '+icon("arrow")+'</button></div><div class="my-task-list">'+taskTiles(mine.slice(0,5))+'</div>'+'<section class="queries-block">'+queriesHome()+'</section>'}
-function taskTiles(list){return list.length?'<div class="dashboard-task-grid">'+taskOrder(list).map(t=>'<button type="button" class="dashboard-task-tile" draggable="true" data-act="task" data-val="'+esc(t.id)+'"><div class="dashboard-tile-heading"><span class="'+(t.status==="Done"?"check":"muted")+'">'+icon(t.status==="Done"?"check":"circle")+'</span><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b></div>'+taskFocusLabel(t)+'<div class="sub dashboard-tile-assignees">'+esc(t.assignees.join(", "))+'</div><div class="dashboard-tile-bottom"><span class="sub">'+esc(formatDate(t.due))+'</span>'+priorityTag(t)+status(t)+'</div></button>').join("")+'</div>':'<div class="blank">No tasks here yet.</div>'}
-function listTasks(list){list=taskOrder(list);return list.length?'<div class="tasklist">'+list.map(t=>'<button class="taskrow" draggable="true" data-act="task" data-val="'+t.id+'"><span class="'+(t.status==="Done"?"check":"muted")+'">'+icon(t.status==="Done"?"check":"circle")+'</span><div><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b>'+taskFocusLabel(t)+'<span class="sub">'+esc(t.assignees.join(", "))+'</span></div><span class="sub">'+formatDate(t.due)+' · '+priorityTag(t)+'</span>'+status(t)+'</button>').join("")+'</div>':'<div class="blank">No tasks here yet.</div>'}
+function taskTiles(list){return list.length?'<div class="dashboard-task-grid">'+taskOrder(list).map(t=>'<button type="button" class="dashboard-task-tile" data-qol-draggable="true" data-act="task" data-val="'+esc(t.id)+'"><div class="dashboard-tile-heading"><span class="'+(t.status==="Done"?"check":"muted")+'">'+icon(t.status==="Done"?"check":"circle")+'</span><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b></div>'+taskFocusLabel(t)+'<div class="sub dashboard-tile-assignees">'+esc(t.assignees.join(", "))+'</div><div class="dashboard-tile-bottom"><span class="sub">'+esc(formatDate(t.due))+'</span>'+priorityTag(t)+status(t)+'</div></button>').join("")+'</div>':'<div class="blank">No tasks here yet.</div>'}
+function listTasks(list){list=taskOrder(list);return list.length?'<div class="tasklist">'+list.map(t=>'<button class="taskrow" data-qol-draggable="true" data-act="task" data-val="'+t.id+'"><span class="'+(t.status==="Done"?"check":"muted")+'">'+icon(t.status==="Done"?"check":"circle")+'</span><div><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b>'+taskFocusLabel(t)+'<span class="sub">'+esc(t.assignees.join(", "))+'</span></div><span class="sub">'+formatDate(t.due)+' · '+priorityTag(t)+'</span>'+status(t)+'</button>').join("")+'</div>':'<div class="blank">No tasks here yet.</div>'}
 function work(){
  if(workMember!=="All team"&&!taskPeople().some(p=>p.name===workMember))workMember="All team";
  let list=tasks.filter(t=>workTab==="My tasks"?t.assignees.includes(me()):workTab==="Issues"?t.kind==="Issue":workTab==="Completed"?t.status==="Done":true).filter(t=>workMember==="All team"||t.assignees.includes(workMember)).filter(t=>!workSearch||(t.title+" "+t.description+" "+(t.brand||"")+" "+t.assignees.join(" ")).toLowerCase().includes(workSearch.toLowerCase()));
@@ -178,7 +178,7 @@ function work(){
  const groups=Object.create(null);
  for(let t of taskOrder(list)){let name=t.brand?.trim()||"Uncategorized tasks";(groups[name]??=[]).push(t)}
  let person=workMember==="All team"?"All team":workMember;
- return '<button class="button small back-button" data-act="work-board">'+icon("left")+' Team pinboard</button><div class="heading between work-person-title"><div class="row">'+(person==="All team"?"":avatar(person,"big"))+'<div><h1>'+esc(person)+'</h1><p>'+list.filter(t=>t.status!=="Done").length+' active · '+list.filter(t=>t.status==="Done").length+' completed</p></div></div>'+'<button class="button primary" data-act="new-task">'+icon("plus")+' New</button>'+'</div><div class="filters"><div class="tabs">'+["All tasks","My tasks","Completed"].map(x=>'<button class="chip '+(workTab===x?"active":"")+'" data-act="work-tab" data-val="'+x+'">'+x+'</button>').join("")+'</div><div class="search">'+icon("search")+'<input id="work-search" placeholder="Search tasks" value="'+esc(workSearch)+'"></div></div>'+ (list.length?Object.entries(groups).map(([brand,items])=>'<section class="mobile-task-group"><div class="between"><h2>'+esc(brand)+'</h2><span class="sub">'+items.length+' tasks</span></div>'+statuses.map((statusName,i)=>{let rows=items.filter(t=>t.status===statusName);return rows.length?'<div class="mobile-status-group"><h3><i class="dot" style="background:'+statusColors[i]+'"></i> '+statusLabel(statusName)+'</h3>'+rows.map(t=>'<button class="mobile-task-card" draggable="true" data-act="task" data-val="'+esc(t.id)+'"><div class="between"><span class="sub">'+esc(t.kind)+'</span>'+priorityTag(t)+'</div><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b>'+taskFocusLabel(t)+'<p>'+esc(t.description)+'</p><div class="tags">'+t.assignees.map(tag).join("")+'</div><div class="between"><span class="sub">'+icon("clock")+' '+formatDate(t.due)+'</span>'+status(t)+'</div></button>').join("")+'</div>':""}).join("")+'</section>').join(""):'<div class="blank">No current tasks</div>');
+ return '<button class="button small back-button" data-act="work-board">'+icon("left")+' Team pinboard</button><div class="heading between work-person-title"><div class="row">'+(person==="All team"?"":avatar(person,"big"))+'<div><h1>'+esc(person)+'</h1><p>'+list.filter(t=>t.status!=="Done").length+' active · '+list.filter(t=>t.status==="Done").length+' completed</p></div></div>'+'<button class="button primary" data-act="new-task">'+icon("plus")+' New</button>'+'</div><div class="filters"><div class="tabs">'+["All tasks","My tasks","Completed"].map(x=>'<button class="chip '+(workTab===x?"active":"")+'" data-act="work-tab" data-val="'+x+'">'+x+'</button>').join("")+'</div><div class="search">'+icon("search")+'<input id="work-search" placeholder="Search tasks" value="'+esc(workSearch)+'"></div></div>'+ (list.length?Object.entries(groups).map(([brand,items])=>'<section class="mobile-task-group"><div class="between"><h2>'+esc(brand)+'</h2><span class="sub">'+items.length+' tasks</span></div>'+statuses.map((statusName,i)=>{let rows=items.filter(t=>t.status===statusName);return rows.length?'<div class="mobile-status-group"><h3><i class="dot" style="background:'+statusColors[i]+'"></i> '+statusLabel(statusName)+'</h3>'+rows.map(t=>'<button class="mobile-task-card" data-qol-draggable="true" data-act="task" data-val="'+esc(t.id)+'"><div class="between"><span class="sub">'+esc(t.kind)+'</span>'+priorityTag(t)+'</div><b>'+esc(t.title+((t.groupName||t.sharedGroup)?" · "+(t.groupName||t.sharedGroup):""))+'</b>'+taskFocusLabel(t)+'<p>'+esc(t.description)+'</p><div class="tags">'+t.assignees.map(tag).join("")+'</div><div class="between"><span class="sub">'+icon("clock")+' '+formatDate(t.due)+'</span>'+status(t)+'</div></button>').join("")+'</div>':""}).join("")+'</section>').join(""):'<div class="blank">No current tasks</div>');
 }
 function groupFor(n){return groups.find(g=>g.id===n)}
 function messageChannel(m){return m.recipient==="Team"||m.recipient?.startsWith("group:")?m.recipient:m.sender===me()?m.recipient:m.sender}
@@ -442,7 +442,7 @@ function accountPanel(){let roster=accountRows();return `<div class="between wra
  <p class="footer-text">${cloud?"Accounts use the shared office server. Removing someone retains task and chat history.":"Local preview: connect the Google workspace before inviting remote employees."}</p>${isAdmin()&&!cloud?'<button class="button small" data-act="local-preview-invite">Create local test account (same PC only)</button>':""}`}
 
 function modal(html,narrow=false){feedbackState?.media?.pause?.();feedbackState=null;if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}let continuing=!!activeModal;overlay.innerHTML='<div class="modal-backdrop"><section class="modal '+(narrow?"narrow":"")+'" role="dialog" aria-modal="true">'+html+'</section></div>';activeModal=true;if(continuing){overlay.querySelector('.modal-backdrop').style.animation='none';overlay.querySelector('.modal').style.animation='none'}}
-function closeModal(){feedbackState?.media?.pause?.();feedbackState=null;annotationState=null;if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}overlay.innerHTML="";activeModal=null;inviteText="";if(refreshAfterModal){refreshAfterModal=false;if(started)render()}}
+function closeModal(){closeQolLens();feedbackState?.media?.pause?.();feedbackState=null;annotationState=null;if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}overlay.innerHTML="";activeModal=null;inviteText="";if(refreshAfterModal){refreshAfterModal=false;if(started)render()}}
 const titlebar=t=>'<div class="titlebar"><h2>'+esc(t)+'</h2><button class="icon-btn" data-act="close" aria-label="Close">'+icon("close")+'</button></div>';
 function personNote(n){if(!taskPeople().some(p=>p.name===n))return toast("This pinboard is private.");selectedPerson=n;let list=tasks.filter(t=>assigned(t,n)&&recentTask(t));modal(titlebar(n+"’s daily tasks")+'<div class="row" style="margin-bottom:19px">'+avatar(n)+'<div><b>'+list.filter(t=>t.status!=="Done").length+' active tasks</b><div class="sub">'+list.filter(t=>t.status==="Done").length+' completed</div></div>'+'<button class="button primary small" style="margin-left:auto" data-act="assign-person" data-val="'+esc(n)+'">'+icon("plus")+' Assign task</button>'+'</div>'+listTasks(list))}
 function validLink(x){if(!x)return true;try{let u=new URL(x);return ['https:','http:'].includes(u.protocol)}catch{return false}}
@@ -1631,7 +1631,7 @@ function observeChatMedia(){
  });
 }
 async function playInline(tile){if(!tile)return;let a=findAttachment(tile.dataset.mediaId),label=tile.querySelector(".inline-media-status");if(!a)return;if(tile.querySelector("video"))return;label.textContent="Loading video…";try{if(a.size<=LARGE_PREVIEW)await loadMediaBlob(a);if(!tile.isConnected)return;let v=document.createElement("video");v.controls=true;v.playsInline=true;v.preload="metadata";v.src=a.size>LARGE_PREVIEW?mediaURL(a):mediaCache.get(a.id).url;if(safeThumb(a))v.poster=safeThumb(a);v.onerror=()=>label.textContent="This device cannot play this video format.";tile.querySelector(".media-tile")?.replaceWith(v);label.textContent="";v.play()?.catch(()=>{});if(supportsV10()){const b=document.createElement("button");b.className="button small";b.textContent="Video feedback";b.onclick=()=>videoFeedback(a.id,v.currentTime);tile.append(b)}}catch(e){if(tile.isConnected)label.textContent="Could not load. Tap to retry."}}
-async function viewMedia(id){let a=findAttachment(id);if(a?.mime==="application/octet-stream")return downloadMedia(id);if(!a||!MEDIA_TYPES.includes(a.mime))throw Error("Attachment not found.");modal(titlebar(a.name)+'<div class="callout" id="media-loading">Loading attachment…</div>',true);let marker=$("#media-loading");try{const large=a.size>LARGE_PREVIEW;let blob=large?null:await loadMediaBlob(a);if(!marker?.isConnected)return;if(blob)mediaPreviewURL=URL.createObjectURL(blob);marker.replaceChildren();marker.className="media-viewer";marker.dataset.mediaId=a.id;const el=document.createElement(a.mime.startsWith("image/")?"img":"video");el.src=large?mediaURL(a):mediaPreviewURL;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;el.preload="metadata"}else el.alt=a.name;el.onerror=()=>{if(marker.isConnected)marker.textContent="This device cannot display this media format."};marker.append(el);if(a.mime.startsWith("image/")){installImageZoom(marker,el);const copy=document.createElement("button");copy.className="button";copy.dataset.act="qol-copy-image";copy.dataset.val=a.id;copy.textContent="Copy image";marker.append(copy)}if(supportsV08()){const dl=document.createElement("button");dl.className="button";dl.dataset.act="media-download";dl.dataset.val=a.id;dl.textContent="Download original";marker.append(dl);const source=messages.find(m=>!m.deleted&&messageChannel(m)===chatWith&&attachmentsOf(m).some(x=>x.id===a.id));if(supportsV10()&&source&&/^(image|video)\//.test(a.mime)){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="feedback-create";ab.dataset.val=source.id;ab.dataset.asset=a.id;ab.textContent="Add annotations / comments";marker.append(ab)}else if(supportsV09()&&a.mime.startsWith("image/")&&a.size<=LARGE_PREVIEW){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="annotation-open";ab.dataset.val=a.id;ab.textContent="Annotate image";marker.append(ab)}}}catch(e){if(marker?.isConnected)marker.textContent=e.message}}
+async function viewMedia(id){let a=findAttachment(id);if(a?.mime==="application/octet-stream")return downloadMedia(id);if(!a||!MEDIA_TYPES.includes(a.mime))throw Error("Attachment not found.");modal(titlebar(a.name)+'<div class="callout" id="media-loading">Loading attachment…</div>',true);let marker=$("#media-loading");try{const large=a.size>LARGE_PREVIEW;let blob=large?null:await loadMediaBlob(a);if(!marker?.isConnected)return;if(blob)mediaPreviewURL=URL.createObjectURL(blob);marker.replaceChildren();marker.className="media-viewer";marker.dataset.mediaId=a.id;const el=document.createElement(a.mime.startsWith("image/")?"img":"video");el.src=large?mediaURL(a):mediaPreviewURL;if(el.tagName==="VIDEO"){el.controls=true;el.playsInline=true;el.preload="metadata"}else el.alt=a.name;el.onerror=()=>{if(marker.isConnected)marker.textContent="This device cannot display this media format."};marker.append(el);if(a.mime.startsWith("image/"))installImageZoom(marker,el);const actionBar=document.createElement("div");actionBar.className="qol-media-actions";marker.append(actionBar);if(a.mime.startsWith("image/")){const copy=document.createElement("button");copy.className="button";copy.dataset.act="qol-copy-image";copy.dataset.val=a.id;copy.textContent="Copy image";actionBar.append(copy)}if(supportsV08()){const dl=document.createElement("button");dl.className="button";dl.dataset.act="media-download";dl.dataset.val=a.id;dl.textContent="Download original";actionBar.append(dl);const source=messages.find(m=>!m.deleted&&messageChannel(m)===chatWith&&attachmentsOf(m).some(x=>x.id===a.id));if(supportsV10()&&source&&/^(image|video)\//.test(a.mime)){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="feedback-create";ab.dataset.val=source.id;ab.dataset.asset=a.id;ab.textContent="Add annotations / comments";actionBar.append(ab)}else if(supportsV09()&&a.mime.startsWith("image/")&&a.size<=LARGE_PREVIEW){const ab=document.createElement("button");ab.className="button primary";ab.dataset.act="annotation-open";ab.dataset.val=a.id;ab.textContent="Annotate image";actionBar.append(ab)}}}catch(e){if(marker?.isConnected)marker.textContent=e.message}}
 function queriesHome(){if(!supportsV06())return '<div class="section-head"><h2>Queries</h2></div><div class="blank">Update the Google backend to enable task queries and attachments.</div>';let pending=queries.filter(q=>q.status==="Pending").length,list=queries.filter(q=>queryFilter==="All"||q.status===queryFilter);return '<div class="section-head between"><div><h2>Queries</h2><p class="sub">'+pending+' pending · Questions about assigned work</p></div><button class="button primary small" data-act="query-new">'+icon("plus")+' New query</button></div><div class="tabs query-tabs">'+["Pending","Resolved","All"].map(x=>'<button class="chip '+(x===queryFilter?"active":"")+'" data-act="query-filter" data-val="'+x+'">'+x+'</button>').join("")+'</div><div class="query-list">'+(list.length?list.map(q=>'<button class="query-card" data-act="query-open" data-val="'+esc(q.id)+'"><div><b>'+esc(q.task_title)+'</b><small>'+esc(q.author)+(q.brand?" · "+esc(q.brand):"")+'</small><p>'+esc(q.body||q.attachment?.name||"Attachment")+'</p></div><span class="query-status">'+esc(q.status)+'</span></button>').join(""):'<div class="blank">No '+(queryFilter==="All"?"":queryFilter.toLowerCase()+" ")+'queries</div>')+'</div>'}
 function queryTasks(){return taskOrder(tasks.filter(t=>canUpdate(t)))}
 function queryTaskOptions(list){return list.length?'<option value="">Choose a task</option>'+list.map(t=>'<option value="'+esc(t.id)+'">'+esc((t.brand?t.brand+" · ":"")+t.title+" · "+statusLabel(t.status))+'</option>').join(""):'<option value="">No tasks available</option>'}
@@ -2695,43 +2695,124 @@ function duplicateTask(id){
  taskForm(duplicateDraft(t),me(),true);
 }
 function taskDragAllowed(t){return canManage(t)&&taskIsActive(t)&&t.approval?.status!=="Pending"}
-let qolDrag=null,qolDropPanel=null;
+let qolDrag=null,qolDropPanel=null,qolTaskPress=null,qolDragGhost=null,qolSuppressClick=0;
+const QOL_TASK_SELECTOR='[data-qol-task],[data-qol-draggable="true"][data-act="task"]';
+function qolTaskId(el){return el?.dataset.qolTask||el?.dataset.val||""}
 function clearQolDrag(){
- qolDrag=null;qolDropPanel?.remove();qolDropPanel=null;
+ const press=qolTaskPress;
+ qolTaskPress=null;qolDrag=null;qolDropPanel?.remove();qolDropPanel=null;
+ qolDragGhost?.remove();qolDragGhost=null;
+ if(press){press.source?.classList.remove("qol-task-drag-source");try{if(document.body.hasPointerCapture?.(press.pointerId))document.body.releasePointerCapture(press.pointerId)}catch{}}
  document.querySelectorAll(".qol-drop-ready").forEach(el=>el.classList.remove("qol-drop-ready"));
+ document.body.classList.remove("qol-task-dragging");
 }
 function showTaskDropPanel(t){
  const panel=document.createElement("section");panel.className="qol-task-drop";panel.setAttribute("aria-label","Drop onto a team member to reassign");
- panel.innerHTML='<div class="between"><b>Reassign task</b><span class="sub">Drop on a teammate</span></div><p>'+esc(t.title)+'</p><div class="qol-drop-people">'+taskPeople().map(p=>'<div class="qol-drop-person" data-qol-assignee="'+esc(p.name)+'">'+avatar(p.name,"mini",false)+'<span>'+esc(p.name)+'</span></div>').join("")+'</div>';
+ panel.innerHTML='<div class="between"><b>Reassign task</b><span class="sub">Drop on a teammate</span></div><p>'+esc(t.title)+'</p><div class="qol-drop-people">'+taskPeople().map(p=>'<div class="qol-drop-person" data-qol-assignee="'+esc(p.name)+'">'+avatar(p.name,"mini",false)+'<span>'+esc(p.name+(p.name===me()?" (You)":""))+'</span></div>').join("")+'</div>';
  document.body.append(panel);qolDropPanel=panel;
 }
 function qolDropTarget(target){
- return qolDrag?.kind==="task"?target.closest("[data-qol-assignee]"):qolDrag?.kind==="message"?target.closest(".chat-left .contact[data-val]"):null;
+ if(qolDrag?.kind==="task"){const el=target?.closest("[data-qol-assignee]");return el&&taskPeople().some(p=>p.name===el.dataset.qolAssignee)?el:null}
+ return qolDrag?.kind==="message"?target?.closest(".chat-left .contact[data-val]"):null;
 }
+function highlightQolTarget(target){
+ document.querySelectorAll(".qol-drop-ready").forEach(el=>{if(el!==target)el.classList.remove("qol-drop-ready")});
+ target?.classList.add("qol-drop-ready");
+}
+function dragReachedThreshold(x,y,startX,startY){return Math.hypot(x-startX,y-startY)>=7}
+function createTaskDragGhost(source,t,x,y){
+ const rect=source.getBoundingClientRect(),ghost=document.createElement("div");
+ ghost.className="qol-task-ghost";ghost.setAttribute("aria-hidden","true");
+ ghost.innerHTML='<span class="qol-ghost-icon">'+icon("work")+'</span><span class="qol-ghost-title">'+esc(t.title)+'</span>';
+ Object.assign(ghost.style,{left:rect.left+"px",top:rect.top+"px",width:rect.width+"px",height:rect.height+"px"});
+ document.body.append(ghost);qolDragGhost=ghost;
+ // Start the morph from the source card, then make cursor tracking independent of the source DOM.
+ ghost.getBoundingClientRect();ghost.classList.add("qol-ghost-square");moveTaskGhost(x,y);setTimeout(()=>{if(qolDragGhost===ghost)ghost.classList.add("qol-ghost-tracking")},170);
+}
+function moveTaskGhost(x,y){if(qolDragGhost){qolDragGhost.style.left=(x-26)+"px";qolDragGhost.style.top=(y-26)+"px"}}
+function settleTaskGhost(target){
+ const ghost=qolDragGhost;if(!ghost)return;
+ qolDragGhost=null;
+ const rect=target?.getBoundingClientRect?.();
+ if(rect){ghost.style.left=(rect.left+rect.width/2-26)+"px";ghost.style.top=(rect.top+rect.height/2-26)+"px"}
+ ghost.classList.remove("qol-ghost-tracking");ghost.classList.add("qol-ghost-settle");setTimeout(()=>ghost.remove(),220);
+}
+function cancelTaskPointer(){
+ if(qolDrag?.kind==="task"){qolSuppressClick=Date.now()+250;settleTaskGhost(qolTaskPress?.source?.isConnected?qolTaskPress.source:null)}
+ if(qolTaskPress||qolDrag?.kind==="task")clearQolDrag();
+}
+async function transferDroppedTask(drag,name){
+ const t=tasks.find(x=>x.id===drag.id);
+ if(cloud!==drag.session||!taskDragAllowed(t)||!taskPeople().some(p=>p.name===name))throw Error("Task is unavailable.");
+ if(!t.groupId&&t.assignees?.length===1&&t.assignees[0]===name)return;
+ await v08Call({action:"taskAction",op:"transfer",id:t.id,assignees:[name]});
+ if(cloud===drag.session){render();toast("Task reassigned to "+name)}
+}
+document.addEventListener("pointerdown",e=>{
+ if(!started||e.button!==0||e.pointerType==="touch"||e.isPrimary===false||qolDrag||e.target.closest("input,textarea,select,a,[contenteditable=true]"))return;
+ const source=e.target.closest(QOL_TASK_SELECTOR),id=qolTaskId(source),t=tasks.find(x=>x.id===id);
+ if(!source||!taskDragAllowed(t))return;
+ qolTaskPress={source,id,pointerId:e.pointerId,x:e.clientX,y:e.clientY,session:cloud,page,identity:me()};
+},true);
+document.addEventListener("pointermove",e=>{
+ const press=qolTaskPress;if(!press||press.pointerId!==e.pointerId)return;
+ if(cloud!==press.session||page!==press.page||me()!==press.identity||e.buttons===0){cancelTaskPointer();return}
+ if(!qolDrag){
+  if(!dragReachedThreshold(e.clientX,e.clientY,press.x,press.y))return;
+  const t=tasks.find(x=>x.id===press.id);
+  if(!taskDragAllowed(t)){cancelTaskPointer();return}
+  if(!press.source.isConnected){press.source=[...document.querySelectorAll(QOL_TASK_SELECTOR)].find(el=>qolTaskId(el)===press.id);if(!press.source){cancelTaskPointer();return}}
+  qolDrag={kind:"task",id:t.id,session:cloud};
+  // Capture on the stable body: polling is free to replace the task tile while dragging.
+  try{document.body.setPointerCapture?.(press.pointerId)}catch{}
+  window.getSelection?.()?.removeAllRanges();
+  document.body.classList.add("qol-task-dragging");press.source.classList.add("qol-task-drag-source");
+  showTaskDropPanel(t);createTaskDragGhost(press.source,t,e.clientX,e.clientY);
+ }
+ e.preventDefault();moveTaskGhost(e.clientX,e.clientY);
+ highlightQolTarget(qolDropTarget(document.elementFromPoint(e.clientX,e.clientY)));
+},true);
+document.addEventListener("pointerup",e=>{
+ const press=qolTaskPress;if(!press||e.pointerId!==press.pointerId)return;
+ if(qolDrag?.kind!=="task"){qolTaskPress=null;return}
+ e.preventDefault();e.stopImmediatePropagation();qolSuppressClick=Date.now()+250;
+ const drag=qolDrag,target=qolDropTarget(document.elementFromPoint(e.clientX,e.clientY)),name=target?.dataset.qolAssignee;
+ settleTaskGhost(target||(press.source.isConnected?press.source:null));clearQolDrag();
+ if(name&&cloud===drag.session)transferDroppedTask(drag,name).catch(error=>toast(error.message));
+},true);
+document.addEventListener("pointercancel",e=>{if(qolTaskPress?.pointerId===e.pointerId)cancelTaskPointer()},true);
+document.addEventListener("lostpointercapture",e=>{if(qolTaskPress?.pointerId===e.pointerId)cancelTaskPointer()},true);
+window.addEventListener("blur",cancelTaskPointer);
+document.addEventListener("click",e=>{if(qolSuppressClick&&Date.now()<=qolSuppressClick){qolSuppressClick=0;e.preventDefault();e.stopImmediatePropagation()}},true);
 document.addEventListener("dragstart",e=>{
  if(!started||!e.dataTransfer||e.target.closest("input,textarea,select,.qol-message-tools"))return;
- const task=e.target.closest("[data-qol-task],[draggable=true][data-act=task]"),bubble=e.target.closest(".chat-messages .bubble[draggable=true]");
- if(task){const id=task.dataset.qolTask||task.dataset.val,t=tasks.find(x=>x.id===id);if(!taskDragAllowed(t)){e.preventDefault();return}clearQolDrag();qolDrag={kind:"task",id,session:cloud};e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("application/x-campus-task",id);showTaskDropPanel(t)}
- else if(bubble&&supportsV08()){const row=messageTarget(bubble);if(!row||e.target.closest("button,a,video,audio,img")){e.preventDefault();return}clearQolDrag();qolDrag={kind:"message",id:row.dataset.messageId,session:cloud};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("application/x-campus-message",qolDrag.id)}
+ if(e.target.closest(QOL_TASK_SELECTOR)){e.preventDefault();return}
+ const bubble=e.target.closest(".chat-messages .bubble[draggable=true]");
+ if(bubble&&supportsV08()){const row=messageTarget(bubble);if(!row||e.target.closest("button,a,video,audio,img")){e.preventDefault();return}clearQolDrag();qolDrag={kind:"message",id:row.dataset.messageId,session:cloud};e.dataTransfer.effectAllowed="copy";e.dataTransfer.setData("application/x-campus-message",qolDrag.id)}
 });
 document.addEventListener("dragover",e=>{
- if(!qolDrag)return;
- const target=qolDropTarget(e.target);document.querySelectorAll(".qol-drop-ready").forEach(el=>{if(el!==target)el.classList.remove("qol-drop-ready")});
- if(target){e.preventDefault();e.dataTransfer.dropEffect=qolDrag.kind==="task"?"move":"copy";target.classList.add("qol-drop-ready")}
+ if(qolDrag?.kind!=="message")return;
+ const target=qolDropTarget(e.target);highlightQolTarget(target);
+ if(target){e.preventDefault();e.dataTransfer.dropEffect="copy"}
 });
-document.addEventListener("drop",async e=>{
- if(!qolDrag)return;
+document.addEventListener("drop",e=>{
+ if(qolDrag?.kind!=="message")return;
  const drag=qolDrag,target=qolDropTarget(e.target);e.preventDefault();e.stopImmediatePropagation();clearQolDrag();
  if(!target||cloud!==drag.session)return;
- try{
-  if(drag.kind==="message"){forwardMessageTo(drag.id,target.dataset.val);toast("Forwarding message")}
-  else{const t=tasks.find(x=>x.id===drag.id),name=target.dataset.qolAssignee;if(!taskDragAllowed(t)||!taskPeople().some(p=>p.name===name))throw Error("Task is unavailable.");await v08Call({action:"taskAction",op:"transfer",id:t.id,assignees:[name]});if(cloud===drag.session){render();toast("Task reassigned to "+name)}}
- }catch(error){toast(error.message)}
+ try{forwardMessageTo(drag.id,target.dataset.val);toast("Forwarding message")}catch(error){toast(error.message)}
 },true);
-document.addEventListener("dragend",clearQolDrag);
+document.addEventListener("dragend",()=>{if(qolDrag?.kind==="message")clearQolDrag()});
 document.addEventListener("dblclick",e=>{
  if(page!=="Chat"||activeModal||e.target.closest("a,button,input,textarea,video,audio,.chat-media,.qol-message-tools"))return;
  const row=messageTarget(e.target);if(row){e.preventDefault();window.getSelection?.()?.removeAllRanges();quickReply(row.dataset.messageId)}
+});
+document.addEventListener("pointerover",e=>{
+ const row=e.target.closest(".chat-messages .message");
+ if(!row||row.contains(e.relatedTarget))return;
+ const tools=row.querySelector(".qol-message-tools"),pane=row.closest(".chat-messages");if(!tools||!pane)return;
+ const box=row.getBoundingClientRect(),edge=pane.getBoundingClientRect(),space=row.classList.contains("own")?box.left-edge.left:edge.right-box.right;
+ row.classList.remove("qol-tools-above","qol-tools-below");
+ if(space<tools.offsetWidth+14)row.classList.add(box.top-edge.top>=tools.offsetHeight+10?"qol-tools-above":"qol-tools-below");
 });
 function visibleShortcutVideo(){
  const modalVideo=$(".media-viewer video")||$(".feedback-stage video");
@@ -2771,20 +2852,64 @@ function installImageZoom(marker,img){
  const apply=()=>{img.style.width=zoom===1?"":Math.round(zoom*100)+"%";img.style.maxWidth=zoom===1?"":"none";img.style.maxHeight=zoom===1?"":"none";img.classList.toggle("qol-zoomed",zoom>1)};
  const set=n=>{zoom=Math.max(1,Math.min(4,n));apply()};
  const wrapper=document.createElement("div");wrapper.className="qol-image-scroll";img.replaceWith(wrapper);wrapper.append(img);
- img.addEventListener("contextmenu",e=>{e.preventDefault();e.stopPropagation();set(zoom===1?2:1)});
  wrapper.addEventListener("wheel",e=>{if(!e.ctrlKey&&zoom===1)return;e.preventDefault();set(zoom*Math.exp(-e.deltaY*.0015))},{passive:false});
  const toolbar=document.createElement("div");toolbar.className="qol-image-tools";
  for(const [label,action] of [["−",()=>set(zoom/1.25)],["Reset",()=>set(1)],["+",()=>set(zoom*1.25)]]){const b=document.createElement("button");b.type="button";b.className="button small";b.textContent=label;b.setAttribute("aria-label",label==="−"?"Zoom out":label==="+"?"Zoom in":"Reset zoom");b.addEventListener("click",action);toolbar.append(b)}
  wrapper.after(toolbar);
- if(marker.dataset.qolZoom==="yes")set(2);
+}
+// Circular magnifier over the existing image, without opening a dialog or changing the image size.
+var qolLens=null;
+function magnifierGeometry(rect,nw,nh,fit,x,y,zoom=2.5){
+ if(!rect.width||!rect.height||!nw||!nh)return null;
+ let width=rect.width,height=rect.height;
+ if(fit==="cover"||fit==="contain"||fit==="scale-down"||fit==="none"){
+  const z=fit==="cover"?Math.max(width/nw,height/nh):fit==="none"?1:Math.min(width/nw,height/nh,fit==="scale-down"?1:Infinity);
+  width=nw*z;height=nh*z;
+ }
+ const left=rect.left+(rect.width-width)/2,top=rect.top+(rect.height-height)/2;
+ if(x<Math.max(left,rect.left)||x>Math.min(left+width,rect.right)||y<Math.max(top,rect.top)||y>Math.min(top+height,rect.bottom))return null;
+ return {width:width*zoom,height:height*zoom,offsetX:(x-left)*zoom,offsetY:(y-top)*zoom};
+}
+function closeQolLens(){const lens=qolLens;qolLens=null;if(lens){lens.node.classList.add("qol-lens-close");setTimeout(()=>lens.node.remove(),140)}}
+function moveQolLens(x,y){
+ const lens=qolLens;if(!lens)return;
+ if(cloud!==lens.session||!lens.source.isConnected||!lens.source.getClientRects().length){closeQolLens();return}
+ const hit=document.elementFromPoint(x,y);if(hit!==lens.source){closeQolLens();return}
+ const img=lens.source,rect=img.getBoundingClientRect(),data=magnifierGeometry(rect,img.naturalWidth,img.naturalHeight,getComputedStyle(img).objectFit,x,y,lens.zoom);
+ if(!data){closeQolLens();return}
+ const size=lens.node.clientWidth||162,radius=size/2;
+ Object.assign(lens.node.style,{left:x+"px",top:y+"px"});
+ Object.assign(lens.image.style,{width:data.width+"px",height:data.height+"px",left:(radius-data.offsetX)+"px",top:(radius-data.offsetY)+"px"});
+}
+function startQolLens(img,x,y){
+ closeQolLens();if(!img.complete||!img.naturalWidth)return;
+ const node=document.createElement("div"),image=document.createElement("img");
+ node.className="qol-image-lens";node.setAttribute("aria-hidden","true");image.alt="";image.src=img.currentSrc||img.src;node.append(image);document.body.append(node);
+ const lens={node,image,source:img,session:cloud,zoom:2.5};qolLens=lens;moveQolLens(x,y);
+ // If the chat tile is still showing its thumbnail, upgrade the lens to the authorized original.
+ const tile=img.closest(".chat-media"),a=tile&&findAttachment(tile.dataset.mediaId);
+ if(a?.mime?.startsWith("image/")&&qolLens===lens){
+  const original=mediaCache.get(a.id)?.url;
+  if(original)image.src=original;
+  else if(isGoogleURL(cloud?.url||"")){
+   const hd=new Image();hd.onload=()=>{if(qolLens===lens&&cloud===lens.session)image.src=hd.src};hd.onerror=()=>{};hd.src=mediaURL(a);
+  }
+ }
 }
 document.addEventListener("contextmenu",e=>{
- const tile=e.target.closest(".image-media img,.media-tile img");
- const media=tile?.closest(".chat-media");
- if(!media||media.dataset.kind!=="image"||activeModal)return;
- const id=media.dataset.mediaId;if(!findAttachment(id))return;
+ const img=e.target.closest(".image-media img,.media-viewer img,.brand-logo-preview .media-tile img,.member-full-photo,.member-photo-frame .crop-original");
+ if(!img||!img.naturalWidth)return;
  e.preventDefault();e.stopImmediatePropagation();
- const pending=viewMedia(id);const marker=$("#media-loading");if(marker)marker.dataset.qolZoom="yes";pending.catch(error=>toast(error.message));
+ if(qolLens?.source===img)closeQolLens();else startQolLens(img,e.clientX,e.clientY);
+},true);
+document.addEventListener("pointermove",e=>{if(qolLens)moveQolLens(e.clientX,e.clientY)},{passive:true,capture:true});
+document.addEventListener("pointerdown",e=>{if(qolLens&&e.button===0)closeQolLens()},true);
+document.addEventListener("scroll",closeQolLens,true);
+window.addEventListener("blur",closeQolLens);
+window.addEventListener("keydown",e=>{
+ if(e.key!=="Escape")return;
+ if(qolLens){closeQolLens();e.preventDefault();e.stopImmediatePropagation()}
+ else if(qolDrag?.kind==="task"){cancelTaskPointer();e.preventDefault();e.stopImmediatePropagation()}
 },true);
 async function imageClipboardBlob(a,session){
  let blob;
