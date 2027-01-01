@@ -110,7 +110,7 @@ function render(){
   else {updateHTML(container,work())}
  }
  badgeRefresh();lastRenderedPage=page;if(page==="Chat"&&entering){initChatSignatures();let m=$(".chat-messages");if(m)m.scrollTop=m.scrollHeight;observeChatMedia()}
- if(focusSearch&&$("#work-search")){$("#work-search").focus();$("#work-search").setSelectionRange(searchCursor,searchCursor)}applyPrefs();if(enteringConversation)focusComposer()
+ if(focusSearch&&$("#work-search")){$("#work-search").focus();$("#work-search").setSelectionRange(searchCursor,searchCursor)}applyPrefs();refreshTaskDragSource();if(enteringConversation)focusComposer()
 }
 function welcome(){started=false;lastRenderedPage="";renderedIdentity="";app.innerHTML='<main class="welcome-screen"><div class="onboard-shell"><aside class="onboard-art"><img src="logo.png" alt="Campus by Skool Co."><h1>Work together.<br><strong>Stay connected.</strong></h1><p>Tasks, team conversations and progress in one workspace.</p><div class="onboard-notes"><span>Plan the day</span><span>Review work</span><span>Get it approved</span></div><small>Campus by Skool Co. · Team Workspace</small></aside><section class="onboard-content"><h2>Hello, superhuman!</h2><p class="muted">Sign in with the username and password given by your admin, or set up your local workspace.</p><button class="button primary wide" data-act="member-login">'+icon("people")+' Employee sign in '+icon("arrow")+'</button><button class="button wide" data-act="existing">'+icon("profile")+' Sign in to existing account</button><button class="button wide" data-act="demo">Open local workspace '+icon("arrow")+'</button><p class="footer-text">Campus by Skool Co. · v1.0.6</p></section></div></main>';applyPrefs()}
 function joinPage(mode="invite"){
@@ -444,7 +444,7 @@ function accountPanel(){let roster=accountRows();return `<div class="between wra
 function modal(html,narrow=false){feedbackState?.media?.pause?.();feedbackState=null;if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}let continuing=!!activeModal;overlay.innerHTML='<div class="modal-backdrop"><section class="modal '+(narrow?"narrow":"")+'" role="dialog" aria-modal="true">'+html+'</section></div>';activeModal=true;if(continuing){overlay.querySelector('.modal-backdrop').style.animation='none';overlay.querySelector('.modal').style.animation='none'}}
 function closeModal(){closeQolLens();feedbackState?.media?.pause?.();feedbackState=null;annotationState=null;if(mediaPreviewURL){URL.revokeObjectURL(mediaPreviewURL);mediaPreviewURL=""}overlay.innerHTML="";activeModal=null;inviteText="";if(refreshAfterModal){refreshAfterModal=false;if(started)render()}}
 const titlebar=t=>'<div class="titlebar"><h2>'+esc(t)+'</h2><button class="icon-btn" data-act="close" aria-label="Close">'+icon("close")+'</button></div>';
-function personNote(n){if(!taskPeople().some(p=>p.name===n))return toast("This pinboard is private.");selectedPerson=n;let list=tasks.filter(t=>assigned(t,n)&&recentTask(t));modal(titlebar(n+"’s daily tasks")+'<div class="row" style="margin-bottom:19px">'+avatar(n)+'<div><b>'+list.filter(t=>t.status!=="Done").length+' active tasks</b><div class="sub">'+list.filter(t=>t.status==="Done").length+' completed</div></div>'+'<button class="button primary small" style="margin-left:auto" data-act="assign-person" data-val="'+esc(n)+'">'+icon("plus")+' Assign task</button>'+'</div>'+listTasks(list))}
+function personNote(n){if(!taskPeople().some(p=>p.name===n))return toast("This pinboard is private.");selectedPerson=n;let list=tasks.filter(t=>assigned(t,n)&&recentTask(t));modal(titlebar(n+"’s daily tasks")+'<div class="row" data-person-note="'+esc(n)+'" style="margin-bottom:19px">'+avatar(n)+'<div><b>'+list.filter(t=>t.status!=="Done").length+' active tasks</b><div class="sub">'+list.filter(t=>t.status==="Done").length+' completed</div></div>'+'<button class="button primary small" style="margin-left:auto" data-act="assign-person" data-val="'+esc(n)+'">'+icon("plus")+' Assign task</button>'+'</div>'+listTasks(list))}
 function validLink(x){if(!x)return true;try{let u=new URL(x);return ['https:','http:'].includes(u.protocol)}catch{return false}}
 function taskForm(t=null,assignee=me(),duplicate=false){requestAnimationFrame(renumberLinks);let selected=t?.direct||t?.assignees||[assignee];modal(titlebar(duplicate?"Duplicate task":t?"Edit task":"Create a task")+'<form id="task-form" data-id="'+esc(duplicate?"":t?.id||"")+'" data-kind="'+esc(duplicate?t.kind||"Task":"")+'" data-priority="'+esc(duplicate?t.priority||"This week":"")+'"><div class="field"><label>Task title</label><input name="title" required maxlength="140" value="'+esc(t?.title)+'" placeholder="e.g. Final reel changes"></div><div class="field"><label>Brand / client</label><input name="brand" maxlength="80" value="'+esc(t?.brand||"")+'" placeholder="e.g. Gambol" '+(!supportsV06()?"disabled":"")+'></div><div class="field"><label>Description</label><textarea name="description" maxlength="6000" placeholder="What needs to be done?">'+esc(t?.description)+'</textarea></div><div class="field"><div class="between"><label>Assign to</label><button type="button" class="button small" data-act="select-all">Everyone</button></div>'+groupChoice(t)+'<div class="assigns">'+taskPeople().map(p=>'<label class="assign"><input type="checkbox" name="assignee" value="'+esc(p.name)+'" '+(selected.includes(p.name)?"checked":"")+'>'+avatar(p.name,"mini",false)+esc(p.name)+'</label>').join("")+'</div></div><div class="formgrid"><div class="field"><label>Deadline</label><input type="date" name="due" value="'+esc(duplicate?t?.due||"":t?.due||addDays(7))+'"></div><div class="field"><label>Status</label><select name="status">'+taskStatuses(t).map(x=>'<option value="'+x+'" '+(t?.status===x?"selected":"")+'>'+statusLabel(x)+'</option>').join("")+'</select></div></div><div class="v10-links">'+taskLinkInputs(t)+'</div><div class="row wrap"><button type="button" class="button" data-act="task-link-add" data-val="references">+ Add reference</button><button type="button" class="button" data-act="task-link-add" data-val="links">+ Add link</button></div>'+(!t?'<div class="field"><label>Bulk assignments (optional, one per line)</label><textarea name="bulk_titles" placeholder="Title | Brand | YYYY-MM-DD | Employee names, comma-separated (or title only)"></textarea></div>':"")+(!t||duplicate?mediaPicker():attachmentHTML(t.attachment))+'<div class="actions"><button type="button" class="button" data-act="close">Cancel</button><button class="button primary">'+icon("check")+(t&&!duplicate?" Save changes":" Create task")+'</button></div></form>')}
 function taskPeople(){return employees.filter(p=>isAdmin()||p.role!=="Admin")}
@@ -2028,6 +2028,22 @@ function birthdayBadge(name){
  const today=istDay(Date.now()),day=campus.birthdays?.find(b=>b.name===name)?.day;
  return birthdayDate(day,Number(today.slice(0,4)))===today?'<span title="Birthday today" aria-label="Birthday today" style="position:absolute;right:-5px;top:-6px;font-size:14px;line-height:1;z-index:1">🎂</span>':"";
 }
+// Stable daily shuffle: reloading a tab cannot change the reminder's time or message.
+function clockOutNoticePlan(time){
+ const office=new Date(time+19800000),day=office.toISOString().slice(0,10),weekday=office.getUTCDay(),week=Math.ceil(office.getUTCDate()/7);
+ if(weekday===0||weekday===6&&[1,3].includes(week))return null;
+ const hash=value=>{let n=2166136261;for(const ch of value)n=Math.imul(n^ch.charCodeAt(0),16777619);return n>>>0};
+ const start=Date.parse(day+"T19:00:00+05:30"),at=start+hash(day+":time")%601*1000;
+ return {day,at,until:start+660000,message:["Ctrl + S, Alt + F4, Good Night.","Clock out karo, main haath jodta hoon. 🙏"][hash(day+":message")%2]};
+}
+function checkClockOutNotice(time=Date.now()){
+ if(!started||!cloud||!cloudHealthy||!supportsV10()||!state.prefs.notifications||clockPending||!campus.shifts?.some(s=>s.start&&!s.end))return;
+ const plan=clockOutNoticePlan(time);
+ if(!plan||time<plan.at||time>=plan.until)return;
+ // Browser tabs share the existing persistent per-account notification dedupe.
+ const key="campus-clock-out:"+encodeURIComponent(cloud.url||"")+":"+encodeURIComponent(cloud.username||me())+":"+plan.day;
+ if(onceNotice(key))notify("Campus by Skool Co.",plan.message);
+}
 function checkBirthdays(today=istDay(Date.now())){
  if(started&&cloud&&supportsV10())birthdayConfetti(today);
  if(!cloud||!supportsV10()||!state.prefs.notifications)return;
@@ -2086,6 +2102,7 @@ document.addEventListener("scroll",e=>{if(e.target?.matches?.(".chat-messages"))
 window.addEventListener("focus",()=>{if(started){if(page==="Chat")queueReceipts();if(!syncing&&!activeWrites&&Date.now()-lastSyncAttempt>250)pull()}});window.addEventListener("online",()=>{if(started&&!syncing)pull()})
 setInterval(()=>{
  if(!started)return
+ checkClockOutNotice();
  if(memberProfileView)refreshMemberProfile();const statusPanel=$("#custom-status-panel");if(statusPanel)updateHTML(statusPanel,customStatusPanelHTML());if(page==="Chat")updateTyping();
  if(page==="Home"&&!activeModal&&tasks.some(t=>t.status==="Done"&&Math.abs(Date.now()-completed(t)-259200000)<1100))render()
  let changed=false
@@ -2694,7 +2711,7 @@ function duplicateTask(id){
  const t=tasks.find(x=>x.id===id);if(!canManage(t))throw Error("Task is unavailable.");
  taskForm(duplicateDraft(t),me(),true);
 }
-function taskDragAllowed(t){return canManage(t)&&taskIsActive(t)&&t.approval?.status!=="Pending"}
+function taskDragAllowed(t){return canManage(t)&&t.approval?.status!=="Pending"}
 let qolDrag=null,qolDropPanel=null,qolTaskPress=null,qolDragGhost=null,qolSuppressClick=0;
 const QOL_TASK_SELECTOR='[data-qol-task],[data-qol-draggable="true"][data-act="task"]';
 function qolTaskId(el){return el?.dataset.qolTask||el?.dataset.val||""}
@@ -2703,8 +2720,18 @@ function clearQolDrag(){
  qolTaskPress=null;qolDrag=null;qolDropPanel?.remove();qolDropPanel=null;
  qolDragGhost?.remove();qolDragGhost=null;
  if(press){press.source?.classList.remove("qol-task-drag-source");try{if(document.body.hasPointerCapture?.(press.pointerId))document.body.releasePointerCapture(press.pointerId)}catch{}}
- document.querySelectorAll(".qol-drop-ready").forEach(el=>el.classList.remove("qol-drop-ready"));
+ document.querySelectorAll(".qol-task-drag-source,.qol-drop-ready").forEach(el=>{el.classList.remove("qol-task-drag-source");el.classList.remove("qol-drop-ready")});
  document.body.classList.remove("qol-task-dragging");
+}
+function taskSourceOwner(el){return el?.closest?.(".note[data-qol-assignee]")?.dataset.qolAssignee||""}
+function refreshTaskDragSource(){
+ const press=qolTaskPress;
+ if(!press||qolDrag?.kind!=="task")return;
+ if(!press.source?.isConnected){
+  const copies=[...document.querySelectorAll(QOL_TASK_SELECTOR)].filter(el=>qolTaskId(el)===press.id);
+  press.source=copies.find(el=>taskSourceOwner(el)===press.owner&&el.tagName===press.tag)||copies.find(el=>taskSourceOwner(el)===press.owner)||copies[0]||null;
+ }
+ press.source?.classList.add("qol-task-drag-source");
 }
 function showTaskDropPanel(t){
  const panel=document.createElement("section");panel.className="qol-task-drop";panel.setAttribute("aria-label","Drop onto a team member to reassign");
@@ -2720,39 +2747,61 @@ function highlightQolTarget(target){
  target?.classList.add("qol-drop-ready");
 }
 function dragReachedThreshold(x,y,startX,startY){return Math.hypot(x-startX,y-startY)>=7}
-function createTaskDragGhost(source,t,x,y){
- const rect=source.getBoundingClientRect(),ghost=document.createElement("div");
- ghost.className="qol-task-ghost";ghost.setAttribute("aria-hidden","true");
- ghost.innerHTML='<span class="qol-ghost-icon">'+icon("work")+'</span><span class="qol-ghost-title">'+esc(t.title)+'</span>';
- Object.assign(ghost.style,{left:rect.left+"px",top:rect.top+"px",width:rect.width+"px",height:rect.height+"px"});
+function createTaskDragGhost(press,t,x,y){
+ const rect=press.rect,ghost=document.createElement("div");
+ ghost.className="qol-task-ghost";ghost.setAttribute("aria-hidden","true");ghost.inert=true;
+ // Reuse the actual task card markup rather than showing a second, unrelated row.
+ const card=document.createElement("div");card.className="qol-ghost-card";
+ if(press.copy)card.append(press.copy);else card.textContent=t.title;
+ card.style.width=rect.width+"px";card.style.height=rect.height+"px";
+ ghost.append(card);
+ const glyph=document.createElement("span");glyph.className="qol-ghost-icon";
+ glyph.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path class="qol-trim-outline" pathLength="1" d="M8 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3M8 3h8v4H8z"/><path class="qol-trim-check" pathLength="1" d="m7 14 3 3 7-7"/></svg>';
+ ghost.append(glyph);
+ Object.assign(ghost.style,{left:(rect.left+rect.width/2)+"px",top:(rect.top+rect.height/2)+"px",width:rect.width+"px",height:rect.height+"px",background:press.background||""});
  document.body.append(ghost);qolDragGhost=ghost;
- // Start the morph from the source card, then make cursor tracking independent of the source DOM.
- ghost.getBoundingClientRect();ghost.classList.add("qol-ghost-square");moveTaskGhost(x,y);setTimeout(()=>{if(qolDragGhost===ghost)ghost.classList.add("qol-ghost-tracking")},170);
+ // Transform the detached source in place; pointer tracking never restarts the morph.
+ ghost.getBoundingClientRect();ghost.classList.add("qol-ghost-square");moveTaskGhost(x,y);
+ setTimeout(()=>{if(qolDragGhost===ghost)ghost.classList.add("qol-ghost-tracking")},110);
 }
-function moveTaskGhost(x,y){if(qolDragGhost){qolDragGhost.style.left=(x-26)+"px";qolDragGhost.style.top=(y-26)+"px"}}
-function settleTaskGhost(target){
+function moveTaskGhost(x,y){if(qolDragGhost){qolDragGhost.style.left=x+"px";qolDragGhost.style.top=y+"px"}}
+function settleTaskGhost(target,returning=false){
  const ghost=qolDragGhost;if(!ghost)return;
  qolDragGhost=null;
  const rect=target?.getBoundingClientRect?.();
- if(rect){ghost.style.left=(rect.left+rect.width/2-26)+"px";ghost.style.top=(rect.top+rect.height/2-26)+"px"}
- ghost.classList.remove("qol-ghost-tracking");ghost.classList.add("qol-ghost-settle");setTimeout(()=>ghost.remove(),220);
+ if(rect){ghost.style.left=(rect.left+rect.width/2)+"px";ghost.style.top=(rect.top+rect.height/2)+"px"}
+ ghost.classList.remove("qol-ghost-tracking");
+ if(returning&&rect){
+  ghost.classList.remove("qol-ghost-square");ghost.classList.add("qol-ghost-return");
+  ghost.style.width=rect.width+"px";ghost.style.height=rect.height+"px";
+ }else ghost.classList.add("qol-ghost-settle");
+ setTimeout(()=>ghost.remove(),270);
 }
 function cancelTaskPointer(){
- if(qolDrag?.kind==="task"){qolSuppressClick=Date.now()+250;settleTaskGhost(qolTaskPress?.source?.isConnected?qolTaskPress.source:null)}
+ if(qolDrag?.kind==="task"){qolSuppressClick=Date.now()+250;settleTaskGhost(qolTaskPress?.source?.isConnected?qolTaskPress.source:null,true)}
  if(qolTaskPress||qolDrag?.kind==="task")clearQolDrag();
 }
 async function transferDroppedTask(drag,name){
  const t=tasks.find(x=>x.id===drag.id);
  if(cloud!==drag.session||!taskDragAllowed(t)||!taskPeople().some(p=>p.name===name))throw Error("Task is unavailable.");
  if(!t.groupId&&t.assignees?.length===1&&t.assignees[0]===name)return;
- await v08Call({action:"taskAction",op:"transfer",id:t.id,assignees:[name]});
- if(cloud===drag.session){render();toast("Task reassigned to "+name)}
+ const refreshNote=()=>{if(drag.notePerson&&cloud===drag.session&&document.querySelector?.("[data-person-note]")?.dataset.personNote===drag.notePerson&&taskPeople().some(p=>p.name===drag.notePerson))personNote(drag.notePerson)};
+ const request=v08Call({action:"taskAction",op:"transfer",id:t.id,assignees:[name]});
+ refreshNote(); // The optimistic reassignment must also update an open teammate note.
+ try{await request;if(cloud===drag.session){render();toast("Task reassigned to "+name)}}
+ finally{refreshNote()}
+
 }
 document.addEventListener("pointerdown",e=>{
  if(!started||e.button!==0||e.pointerType==="touch"||e.isPrimary===false||qolDrag||e.target.closest("input,textarea,select,a,[contenteditable=true]"))return;
  const source=e.target.closest(QOL_TASK_SELECTOR),id=qolTaskId(source),t=tasks.find(x=>x.id===id);
  if(!source||!taskDragAllowed(t))return;
- qolTaskPress={source,id,pointerId:e.pointerId,x:e.clientX,y:e.clientY,session:cloud,page,identity:me()};
+ const rect=source.getBoundingClientRect(),copy=source.cloneNode?.(true);
+ if(copy){copy.removeAttribute("id");for(const el of [copy,...copy.querySelectorAll("[id],[data-act],[data-val],[data-qol-task],[data-qol-draggable],[data-qol-assignee],[tabindex]")])for(const attr of ["id","data-act","data-val","data-qol-task","data-qol-draggable","data-qol-assignee","tabindex"])el.removeAttribute(attr)}
+ const style=typeof getComputedStyle==="function"?getComputedStyle(source):null;
+ if(copy&&style){copy.style.color=style.color;copy.style.font=style.font;copy.style.setProperty("--note-ink",style.color)}
+ const note=source.closest?.(".note"),paper=note&&typeof getComputedStyle==="function"?getComputedStyle(note):null;
+ qolTaskPress={source,copy,rect,background:paper?.backgroundImage&&paper.backgroundImage!=="none"?paper.backgroundImage:style?.backgroundColor,owner:taskSourceOwner(source),tag:source.tagName,notePerson:source.closest?.(".modal")?.querySelector("[data-person-note]")?.dataset.personNote,id,pointerId:e.pointerId,x:e.clientX,y:e.clientY,session:cloud,page,identity:me()};
 },true);
 document.addEventListener("pointermove",e=>{
  const press=qolTaskPress;if(!press||press.pointerId!==e.pointerId)return;
@@ -2761,15 +2810,15 @@ document.addEventListener("pointermove",e=>{
   if(!dragReachedThreshold(e.clientX,e.clientY,press.x,press.y))return;
   const t=tasks.find(x=>x.id===press.id);
   if(!taskDragAllowed(t)){cancelTaskPointer();return}
-  if(!press.source.isConnected){press.source=[...document.querySelectorAll(QOL_TASK_SELECTOR)].find(el=>qolTaskId(el)===press.id);if(!press.source){cancelTaskPointer();return}}
-  qolDrag={kind:"task",id:t.id,session:cloud};
+  // The original card may disappear during polling; the saved geometry and copy remain valid.
+  qolDrag={kind:"task",id:t.id,session:cloud,notePerson:press.notePerson};
   // Capture on the stable body: polling is free to replace the task tile while dragging.
   try{document.body.setPointerCapture?.(press.pointerId)}catch{}
   window.getSelection?.()?.removeAllRanges();
-  document.body.classList.add("qol-task-dragging");press.source.classList.add("qol-task-drag-source");
-  showTaskDropPanel(t);createTaskDragGhost(press.source,t,e.clientX,e.clientY);
+  document.body.classList.add("qol-task-dragging");refreshTaskDragSource();
+  showTaskDropPanel(t);createTaskDragGhost(press,t,e.clientX,e.clientY);
  }
- e.preventDefault();moveTaskGhost(e.clientX,e.clientY);
+ e.preventDefault();refreshTaskDragSource();moveTaskGhost(e.clientX,e.clientY);
  highlightQolTarget(qolDropTarget(document.elementFromPoint(e.clientX,e.clientY)));
 },true);
 document.addEventListener("pointerup",e=>{
@@ -2777,11 +2826,12 @@ document.addEventListener("pointerup",e=>{
  if(qolDrag?.kind!=="task"){qolTaskPress=null;return}
  e.preventDefault();e.stopImmediatePropagation();qolSuppressClick=Date.now()+250;
  const drag=qolDrag,target=qolDropTarget(document.elementFromPoint(e.clientX,e.clientY)),name=target?.dataset.qolAssignee;
- settleTaskGhost(target||(press.source.isConnected?press.source:null));clearQolDrag();
+ const source=press.source?.isConnected?press.source:null;
+ settleTaskGhost(name?target:source,!name);clearQolDrag();
  if(name&&cloud===drag.session)transferDroppedTask(drag,name).catch(error=>toast(error.message));
 },true);
 document.addEventListener("pointercancel",e=>{if(qolTaskPress?.pointerId===e.pointerId)cancelTaskPointer()},true);
-document.addEventListener("lostpointercapture",e=>{if(qolTaskPress?.pointerId===e.pointerId)cancelTaskPointer()},true);
+document.addEventListener("lostpointercapture",e=>{if(e.target===document.body&&qolTaskPress?.pointerId===e.pointerId)cancelTaskPointer()},true);
 window.addEventListener("blur",cancelTaskPointer);
 document.addEventListener("click",e=>{if(qolSuppressClick&&Date.now()<=qolSuppressClick){qolSuppressClick=0;e.preventDefault();e.stopImmediatePropagation()}},true);
 document.addEventListener("dragstart",e=>{
@@ -2826,7 +2876,7 @@ function visibleShortcutVideo(){
 document.addEventListener("keydown",e=>{
  if(!started||e.defaultPrevented||e.isComposing||e.ctrlKey||e.metaKey||e.altKey||photoCropDialog||$("#campus-member-layer"))return;
  if(e.key==="Escape"){
-  if(qolDrag){clearQolDrag();e.preventDefault();return}
+  if(qolDrag){if(qolDrag.kind==="task")cancelTaskPointer();else clearQolDrag();e.preventDefault();return}
   if(activeModal)return; // existing modal handler handles Esc, including media and edits
   if(page==="Chat"&&replyTo){replyTo="";refreshChat();focusComposer();e.preventDefault();return}
  }

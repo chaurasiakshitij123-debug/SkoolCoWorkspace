@@ -495,17 +495,25 @@ test("QoL keyboard shortcuts do not intercept typing, IME, or modified keys",()=
 
 test("pointer morph drag reassigns another teammate's task to self, independent of source DOM and native drag",async()=>{
  const events={},calls=[],errors=[],session={},task={id:"t",title:"Teammate reel",assignees:["Other"],status:"In progress"};
- const cl=()=>({add(){},remove(){},contains(){return false}});
- const node=(dataset={})=>({dataset,style:{},classList:cl(),isConnected:true,append(){},remove(){},setAttribute(){},getBoundingClientRect:()=>({left:10,top:20,width:200,height:50})});
+ const cl=()=>{const set=new Set();return {add(...n){n.forEach(x=>set.add(x))},remove(...n){n.forEach(x=>set.delete(x))},contains:n=>set.has(n)}};
+ const node=(dataset={})=>({dataset,style:{},classList:cl(),isConnected:true,children:[],append(n){this.children.push(n)},remove(){this.isConnected=false},setAttribute(){},removeAttribute(){},querySelectorAll:()=>[],getBoundingClientRect:()=>({left:10,top:20,width:200,height:50})});
  const source=node({qolTask:"t"}),replacement=node({qolTask:"t"}),target=node({qolAssignee:"Member"});
- source.closest=selector=>selector.includes("data-qol-task")?source:null;target.closest=()=>target;
+ source.closest=selector=>selector.includes("data-qol-task")?source:null;target.closest=()=>target;const clone=node();source.cloneNode=()=>clone;
  const body=node();body.setPointerCapture=()=>{};body.hasPointerCapture=()=>false;
  const add=(type,fn)=>{(events[type]??=[]).push(fn)};
- const ctx=vm.createContext({started:true,tasks:[task],cloud:session,page:"Home",me:()=>"Member",taskPeople:()=>[{name:"Member"},{name:"Other"}],taskDragAllowed:t=>!!t&&t.status!=="Done"&&t.approval?.status!=="Pending",Date,Math,esc:String,avatar:()=>"",icon:()=>"",toast:e=>errors.push(e),render:()=>{},v08Call:async packet=>{calls.push(packet)},setTimeout:()=>0,window:{addEventListener:add,getSelection:()=>({removeAllRanges(){}})},document:{body,addEventListener:add,querySelectorAll:s=>s.includes("data-qol-task")?[replacement]:[],elementFromPoint:()=>target,createElement:()=>node()}});
+ const ctx=vm.createContext({started:true,tasks:[task],cloud:session,page:"Home",me:()=>"Member",taskPeople:()=>[{name:"Member"},{name:"Other"}],taskDragAllowed:t=>!!t&&t.status!=="Done"&&t.approval?.status!=="Pending",Date,Math,esc:String,avatar:()=>"",icon:()=>"",toast:e=>errors.push(e),render:()=>{},v08Call:async packet=>{calls.push(packet)},setTimeout:()=>0,window:{addEventListener:add,getSelection:()=>({removeAllRanges(){}})},document:{body,addEventListener:add,querySelectorAll:s=>s.includes("data-qol-task")?[replacement]:s.includes("qol-task-drag-source")?[source,replacement]:[],elementFromPoint:()=>target,createElement:()=>node()}});
  vm.runInContext(slice("let qolDrag=null,qolDropPanel=null,","document.addEventListener(\"dblclick\""),ctx);
  const pointer=(type,extra={})=>{const evt={target:source,button:0,buttons:1,pointerId:1,pointerType:"mouse",isPrimary:true,clientX:10,clientY:20,preventDefault(){},stopImmediatePropagation(){},...extra};for(const fn of events[type]||[])fn(evt)};
  pointer("pointerdown");pointer("pointermove",{clientX:12,clientY:21});pointer("pointerup");assert.equal(calls.length,0,"ordinary click must not transfer");
- pointer("pointerdown");assert.ok(vm.runInContext("qolTaskPress",ctx),"press");source.isConnected=false;pointer("pointermove",{clientX:100,clientY:100});assert.ok(vm.runInContext("qolDrag",ctx),"drag");pointer("pointerup",{target:body,clientX:100,clientY:100});
+ pointer("pointerdown");assert.ok(vm.runInContext("qolTaskPress",ctx),"press");source.isConnected=false;pointer("pointermove",{clientX:100,clientY:100});assert.ok(vm.runInContext("qolDrag",ctx),"drag");
+ assert.ok(replacement.classList.contains("qol-task-drag-source"),"new DOM card keeps faded placeholder");
+ const ghost=vm.runInContext("qolDragGhost",ctx);
+ assert.equal(ghost.children[0].children[0],clone,"ghost starts with cloned source markup");
+ assert.match(ghost.children[1].innerHTML,/pathLength="1"/);
+ assert.ok(ghost.classList.contains("qol-ghost-square"));assert.equal(ghost.style.left,"100px");
+ pointer("lostpointercapture",{target:source});assert.ok(vm.runInContext("qolDrag",ctx),"ignores lost capture from old card");
+ pointer("pointerup",{target:body,clientX:100,clientY:100});
+ assert.equal(replacement.classList.contains("qol-task-drag-source"),false,"drop clears placeholder");
  await new Promise(r=>setImmediate(r));assert.equal(calls.length,1,JSON.stringify(errors));assert.equal(calls[0].id,"t");assert.equal(calls[0].op,"transfer");assert.deepEqual(Array.from(calls[0].assignees),["Member"]);
  pointer("pointerdown");pointer("pointermove",{clientX:100,clientY:100});pointer("pointercancel");assert.equal(calls.length,1,"cancel is not a transfer");
 });
@@ -539,4 +547,66 @@ test("brand uploads announce start, actual progress and completion without chang
  assert.equal(c.mediaLoading,false);
  assert.match(source,/class="media-progress" role="status" aria-live="polite"/);
  assert.match(source,/progress\.textContent="Saving brand…"/);
+});
+
+test("clock-out notification schedules within 7–7:10 PM IST and skips first/third Saturdays and Sundays",()=>{
+ const c=vm.createContext({});
+ vm.runInContext(slice("function clockOutNoticePlan(","function checkBirthdays("),c);
+ const time=(day,h="19:00:00")=>Date.parse(day+"T"+h+"+05:30");
+ for(const day of ["2027-01-02","2027-01-03","2027-01-16","2027-01-17"])assert.equal(c.clockOutNoticePlan(time(day)),null);
+ const plans=[];
+ for(const day of ["2027-01-01","2027-01-04","2027-01-05","2027-01-09","2027-01-23","2027-01-30"]){
+  const p=c.clockOutNoticePlan(time(day));assert.equal(p.day,day);assert.ok(p.at>=time(day)&&p.at<=time(day,"19:10:00"));
+  assert.equal(p.until,time(day,"19:11:00"));assert.equal(c.clockOutNoticePlan(time(day,"19:05:00")).at,p.at);plans.push(p);
+ }
+ assert.equal(new Set(plans.map(p=>p.message)).size,2);
+ assert.ok(new Set(plans.map(p=>p.at-time(p.day))).size>1);
+});
+test("clock-out notification only fires for active signed-in shifts once per browser account per workday",()=>{
+ const notices=[],keys=new Set();
+ const c=vm.createContext({started:true,cloudHealthy:true,cloud:{username:"member",url:"test"},state:{prefs:{notifications:true}},supportsV10:()=>true,clockPending:null,campus:{shifts:[{start:"2027-01-01T10:00:00+05:30",end:""}]},me:()=>"Member",onceNotice:k=>{if(keys.has(k))return false;keys.add(k);return true},notify:(...a)=>notices.push(a)});
+ vm.runInContext(slice("function clockOutNoticePlan(","function checkBirthdays("),c);
+ const p=c.clockOutNoticePlan(Date.parse("2027-01-01T19:00:00+05:30"));
+ c.checkClockOutNotice(p.at-1);c.checkClockOutNotice(p.until);assert.equal(notices.length,0);
+ for(const date of ["2027-01-02","2027-01-03","2027-01-16"])c.checkClockOutNotice(Date.parse(date+"T19:10:00+05:30"));
+ assert.equal(notices.length,0);
+ c.started=false;c.checkClockOutNotice(p.at);c.started=true;
+ c.cloudHealthy=false;c.checkClockOutNotice(p.at);c.cloudHealthy=true;
+ c.state.prefs.notifications=false;c.checkClockOutNotice(p.at);c.state.prefs.notifications=true;
+ c.clockPending={shift:{end:"pending"}};c.checkClockOutNotice(p.at);c.clockPending=null;
+ c.campus.shifts[0].end="closed";c.checkClockOutNotice(p.at);c.campus.shifts[0].end="";
+ assert.equal(notices.length,0);
+ c.checkClockOutNotice(p.at);c.checkClockOutNotice(p.at+1000);
+ assert.equal(notices.length,1);assert.equal(notices[0][1],p.message);assert.equal(notices[0][0],"Campus by Skool Co.");assert.equal(notices[0].length,2);
+ c.cloud.username="other";c.checkClockOutNotice(p.at+1000);assert.equal(notices.length,2);
+ const next=c.clockOutNoticePlan(Date.parse("2027-01-04T19:00:00+05:30"));c.checkClockOutNotice(next.at);assert.equal(notices.length,3);
+ assert.match(source,/checkClockOutNotice\(\);\s*if\(memberProfileView\)/);
+ assert.doesNotMatch(source,/route\.type==="clock-out"/);
+});
+
+
+test("drag uses the actual role permissions for administrators and members, including completed team tasks",()=>{
+ const c=vm.createContext({employees:[{name:"Member",role:"Member"},{name:"Other",role:"Member"},{name:"Admin",role:"Admin"}],me:()=>"Member",isAdmin:()=>false,member:n=>({role:n==="Admin"?"Admin":"Member"})});
+ vm.runInContext(slice("function taskPeople(","function taskDetail("),c);
+ vm.runInContext(slice("function taskDragAllowed(","let qolDrag="),c);
+ const regular={status:"In progress",assignees:["Other"]};
+ assert.equal(c.taskDragAllowed(regular),true);
+ assert.equal(c.taskDragAllowed({...regular,status:"Done"}),true);
+ assert.equal(c.taskDragAllowed({...regular,assignees:["Admin"]}),false);
+ assert.equal(c.taskDragAllowed({...regular,approval:{status:"Pending"}}),false);
+ assert.deepEqual(Array.from(c.taskPeople(),p=>p.name),["Member","Other"]);
+ c.isAdmin=()=>true;c.me=()=>"Admin";
+ assert.equal(c.taskDragAllowed(regular),true);
+ assert.equal(c.taskDragAllowed({...regular,assignees:["Admin"]}),true);
+ assert.deepEqual(Array.from(c.taskPeople(),p=>p.name),["Member","Other","Admin"]);
+});
+
+test("drag morph retains the actual card, fades the original and draws SVG paths",()=>{
+ const css=fs.readFileSync(new URL("../public/campus3.css",import.meta.url),"utf8");
+ assert.match(css,/\.qol-task-drag-source\{opacity:\.18!important/);
+ assert.match(css,/\.qol-task-ghost\.qol-ghost-square\{width:56px!important;height:56px!important/);
+ assert.match(css,/stroke-dasharray:1;stroke-dashoffset:1/);
+ assert.match(css,/@keyframes qol-trim-path\{to\{stroke-dashoffset:0\}\}/);
+ assert.match(source,/applyPrefs\(\);refreshTaskDragSource\(\)/);
+ assert.match(source,/refreshNote\(\); \/\/ The optimistic reassignment/);
 });

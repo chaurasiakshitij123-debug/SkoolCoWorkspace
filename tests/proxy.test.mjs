@@ -552,6 +552,8 @@ test("member can transfer someone else's regular team task to themselves and bac
   const s=await call(store,token,{action:"sync",clientVersion:8,featureVersion:10});assert.deepEqual(s.tasks.find(t=>t.id===id).assignees,["Kshitij"]);
  }
  assert.equal((await transfer(member,"Samarth")).ok,true);
+ assert.equal((await transfer(admin,"Kshitij")).ok,true);
+ assert.equal((await transfer(admin,"Samarth")).ok,true);
  assert.equal((await transfer(member,"Palak")).code,"forbidden");
  assert.equal((await call(store,other,{action:"taskAction",op:"submit",id,event_id:randomUUID()})).ok,true);
  assert.equal((await transfer(member,"Kshitij")).ok,false);

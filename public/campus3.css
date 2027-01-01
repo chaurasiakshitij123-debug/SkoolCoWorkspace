@@ -419,16 +419,27 @@ button:not(:disabled):active{filter:brightness(.91)}
 .qol-task-drop{z-index:2147480500}
 [data-qol-task],[data-qol-draggable="true"]{cursor:grab;user-select:none}
 .qol-task-dragging,.qol-task-dragging *{cursor:grabbing!important;user-select:none!important}
-.qol-task-drag-source{opacity:.55}
+.qol-task-drag-source{opacity:.18!important;transition:none!important}
 .qol-task-dragging .qol-drop-person{cursor:grabbing}
-.qol-task-ghost{position:fixed;z-index:2147480600;display:flex;align-items:center;justify-content:center;gap:8px;overflow:hidden;pointer-events:none;background:var(--panel);color:var(--ink);border:1px solid var(--teal2);border-radius:12px;padding:8px;box-shadow:0 8px 24px #0004;transition:left .16s ease,top .16s ease,width .16s cubic-bezier(.2,.8,.2,1),height .16s cubic-bezier(.2,.8,.2,1),border-radius .16s ease,opacity .18s ease,scale .18s ease}
-.qol-ghost-icon{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:8px;background:var(--teal);color:#fff}
-.qol-ghost-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.qol-ghost-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;font-weight:600}
-.qol-task-ghost.qol-ghost-square{width:52px!important;height:52px!important;border-radius:15px;gap:0}
-.qol-ghost-square .qol-ghost-title{display:none}
-.qol-task-ghost.qol-ghost-tracking{transition:none}
+.qol-task-dragging :is(.note,.taskrow,.dashboard-task-tile,.mobile-task-card):active{transform:none}
+.qol-task-ghost{position:fixed;z-index:2147480600;display:grid;place-items:center;overflow:hidden;pointer-events:none;isolation:isolate;background:var(--cp-control,var(--panel));color:var(--ink);border:1px solid var(--cp-edge,var(--teal2));border-radius:10px;box-shadow:0 10px 30px #0004;transform:translate(-50%,-50%);transition:left .1s ease-out,top .1s ease-out,width .24s cubic-bezier(.18,.8,.24,1),height .24s cubic-bezier(.18,.8,.24,1),border-radius .24s ease,background .18s ease,opacity .18s ease,scale .18s ease}
+.qol-ghost-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:grid;align-items:center;overflow:hidden;opacity:1;transition:opacity .14s ease}
+.qol-ghost-card>*{pointer-events:none!important;transform:none!important;animation:none!important;transition:none!important;max-width:none!important;width:100%!important;height:100%!important;margin:0!important;box-shadow:none!important;border:none!important}
+.qol-ghost-card>.note-task{padding:4px 8px;align-items:center}
+.qol-ghost-icon{position:absolute;inset:0;display:grid;place-items:center;color:white;opacity:0;transform:scale(.65);transition:opacity .16s .06s ease,transform .24s ease}
+.qol-ghost-icon svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.qol-ghost-icon path{stroke-dasharray:1;stroke-dashoffset:1}
+.qol-task-ghost.qol-ghost-square{width:56px!important;height:56px!important;border-radius:15px;background:linear-gradient(145deg,#438e85,#2d706a)!important;border-color:#78c6ba}
+.qol-ghost-square .qol-ghost-card{opacity:0}
+.qol-ghost-square .qol-ghost-icon{opacity:1;transform:scale(1)}
+.qol-ghost-square .qol-trim-outline{animation:qol-trim-path .24s .06s cubic-bezier(.2,.7,.3,1) both}
+.qol-ghost-square .qol-trim-check{animation:qol-trim-path .15s .20s ease-out both}
+@keyframes qol-trim-path{to{stroke-dashoffset:0}}
+.qol-task-ghost.qol-ghost-tracking{transition:left 0s,top 0s,width .24s cubic-bezier(.18,.8,.24,1),height .24s cubic-bezier(.18,.8,.24,1),border-radius .24s ease}
 .qol-task-ghost.qol-ghost-settle{scale:.35;opacity:0;transition:left .18s ease,top .18s ease,scale .18s ease,opacity .18s ease}
+.qol-task-ghost.qol-ghost-return{opacity:0;transition:left .22s ease,top .22s ease,width .22s ease,height .22s ease,opacity .22s ease}
+@media(prefers-reduced-motion:reduce){.qol-ghost-square .qol-ghost-icon path{animation:none;stroke-dashoffset:0}.qol-ghost-card,.qol-ghost-icon{transition:none}}
+.motion-off .qol-ghost-square .qol-ghost-icon path{animation:none;stroke-dashoffset:0}
 .qol-image-lens{position:fixed;z-index:2147482500;width:168px;height:168px;overflow:hidden;pointer-events:none;border:3px solid #fff;border-radius:50%;background:#172321;box-shadow:0 6px 24px #0007,0 0 0 1px #0004;transform:translate(-50%,-50%);animation:qol-lens-in .16s cubic-bezier(.2,.8,.2,1) both}
 .qol-image-lens img{position:absolute;max-width:none!important;max-height:none!important;object-fit:fill!important;border:0!important;margin:0!important;border-radius:0!important;pointer-events:none}
 .qol-image-lens.qol-lens-close{animation:qol-lens-out .13s ease both}
