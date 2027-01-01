@@ -517,3 +517,27 @@ test("deadline approval reminders are admin-only, shared by sessions and stop wh
  assert.deepEqual((await poll(a2)).reminders.map(r=>r.id),[over.id]);
  assert.deepEqual((await poll(a)).reminders,[]);
 });
+
+test("QoL profile uploads reserve capacity separate from abandoned chat files and use larger chunks without reducing image quality",async()=>{
+ const store=new MemoryStore(),member=await login(store,"kshitij"),admin=await login(store,"palak");
+ for(let i=0;i<8;i++)assert.equal((await call(store,member,{action:"media",op:"begin",id:randomUUID(),name:"draft.zip",mime:"application/octet-stream",size:10})).ok,true);
+ const blocked=await call(store,member,{action:"media",op:"begin",id:randomUUID(),name:"another.zip",mime:"application/octet-stream",size:10});assert.equal(blocked.ok,false);
+ const id=randomUUID(),size=3*384*1024+10,bytes=Buffer.alloc(size);Buffer.from([137,80,78,71,13,10,26,10]).copy(bytes);
+ const upload=p=>call(store,member,{action:"media",id,...p});
+ const begin=await upload({op:"begin",name:"hd.png",mime:"image/png",size,profileUpload:true});assert.equal(begin.ok,true,begin.error);assert.equal(begin.chunkSize,2*1024*1024);
+ const part=await upload({op:"chunkBatch",parts:[{index:0,data:bytes.toString("base64")}]});assert.equal(part.ok,true,part.error);
+ assert.equal((await upload({op:"finish"})).ok,true);
+ const result=await call(store,member,{action:"photo",photo:"data:image/jpeg;base64,/9j/",photoAsset:id,photoCrop:{x:0,y:0,w:1,h:1}});assert.equal(result.ok,true,result.error);assert.equal(result.photoAsset.size,size);
+ const media=await mediaGet(new Request("https://skool-test.vercel.app/api/workspace?media="+id,{headers:{cookie:"__Host-skool-session="+admin}}),{store,config:{secret}});
+ assert.equal(media.status,200);assert.deepEqual(Buffer.from(await media.arrayBuffer()),bytes);
+});
+test("QoL sync retains month-old active and pending tasks for other authorized team members",async()=>{
+ const store=new MemoryStore(),member=await login(store,"kshitij"),other=await login(store,"samarth"),admin=await login(store,"palak");
+ const ids=[];
+ for(const status of ["To do","In progress","Review","Changes"]){const id=randomUUID();ids.push(id);
+  const r=await call(store,member,{action:"mutate",table:"tasks",method:"POST",row:{id,title:"Old "+status,description:"",kind:"Task",priority:"This week",brand:"",assignees:["Kshitij"],status,link:"",due:"2026-01-01"}});
+  assert.equal(r.ok,true,r.error);const t=store.data.records.tasks.find(t=>t.id===id);t.created_at="2025-01-01T00:00:00.000Z";if(status==="Review")t.approval={status:"Pending",by:"Kshitij",at:t.created_at};
+ }
+ const sync={action:"sync",clientVersion:8,featureVersion:10};
+ for(const token of [member,other,admin]){const r=await call(store,token,sync);assert.equal(r.ok,true);for(const id of ids)assert.ok(r.tasks.some(t=>t.id===id))}
+});

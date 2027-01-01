@@ -383,3 +383,26 @@ button:not(:disabled):active{filter:brightness(.91)}
 .status-emoji-picker .emoji-tone-row{flex-wrap:wrap}
 .status-emoji-picker .status-emoji-remove{margin-left:auto;white-space:nowrap}
 .status-emoji-picker .emoji-categories button[aria-pressed=true]{background:#49b4ad29;outline:1px solid var(--cp-accent)}
+
+/* Campus QoL overlays: existing site colors, typography and layout remain unchanged. */
+.message{position:relative}
+.qol-message-tools{position:absolute;top:-9px;right:0;display:flex;gap:2px;padding:3px;z-index:3;opacity:0;visibility:hidden;pointer-events:none;background:var(--panel,#263532);border:1px solid var(--border,#718e88);border-radius:8px;box-shadow:0 3px 10px #0002}
+.message:not(.own) .qol-message-tools{right:auto;left:0}
+@media (hover:hover){.message:hover .qol-message-tools,.message:focus-within .qol-message-tools{opacity:1;visibility:visible;pointer-events:auto}}
+.qol-message-tools .icon-btn{width:30px;height:30px;padding:5px}
+.qol-task-drop{position:fixed;z-index:1000;right:24px;top:80px;width:min(320px,calc(100vw - 40px));max-height:calc(100vh - 120px);overflow:auto;padding:14px;border:1px solid var(--border,#718e88);border-radius:14px;background:var(--panel,#263532);color:var(--ink,#fff);box-shadow:0 10px 40px #0004}
+.qol-task-drop p{overflow-wrap:anywhere;margin:6px 0 12px}
+.qol-drop-people{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qol-drop-person{display:flex;align-items:center;gap:7px;min-height:48px;padding:8px;border:1px dashed var(--border,#718e88);border-radius:9px}
+.qol-drop-ready{outline:2px solid #58b6a5!important;outline-offset:-2px;background:#58b6a533!important}
+.qol-image-scroll{width:100%;max-height:65vh;overflow:auto;text-align:center}
+.qol-image-scroll img{display:block;margin:auto;cursor:zoom-in}
+.qol-image-scroll img.qol-zoomed{cursor:zoom-out}
+.qol-image-tools{display:flex;justify-content:center;gap:6px;margin-bottom:5px}
+.mention-menu button.active{outline:1px solid #58b6a5;background:#58b6a522}
+.qol-confetti{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:9999}
+.qol-confetti i{position:absolute;left:var(--x);top:-16px;width:8px;height:13px;border-radius:2px;animation:qol-confetti-fall 2.7s var(--delay) ease-in forwards}
+@keyframes qol-confetti-fall{to{transform:translate(var(--drift),110vh) rotate(var(--spin));opacity:0}}
+@media(prefers-reduced-motion:reduce){.qol-confetti{display:none}}
+
+.qol-note-scroll{max-height:86px;min-height:0;overflow-y:auto;align-content:start;overscroll-behavior:contain;scrollbar-width:thin}

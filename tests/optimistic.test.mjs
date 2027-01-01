@@ -424,3 +424,71 @@ test("chat and status emoji pickers share one catalog request",async()=>{
  vm.runInContext(slice("const composerEmoji=","function messageMediaHTML("),c);
  const [a,b]=await Promise.all([c.ensureEmojiData(),c.ensureEmojiData()]);assert.equal(calls,1);assert.equal(a,b);assert.equal(await c.ensureEmojiData(),a);assert.equal(calls,1);
 });
+
+test("QoL message actions ignore deleted and unsent messages; Up selects only newest own editable message",()=>{
+ const c=vm.createContext({me:()=>"Member",supportsV08:()=>true,supportsV09:()=>true,esc:String,icon:String,channels:()=>["Team","Other"],queueMessage:r=>sent.push(r),uid:()=>"new",now:()=>"now"});
+ const sent=[];vm.runInContext(slice("function qolMessageAvailable(","function clipboardFiles("),c);
+ c.messages=[{id:"old",sender:"Member",body:"old"},{id:"other",sender:"Other",body:"other"},{id:"newest",sender:"Member",body:"new"},{id:"deleted",sender:"Member",body:"deleted",deleted:true},{id:"sending",sender:"Member",body:"sending",delivery:"sending"}];
+ assert.equal(c.lastEditableMessage(c.messages,"Member").id,"newest");
+ assert.equal(c.quickMessageHTML(c.messages[3]),"");assert.match(c.quickMessageHTML(c.messages[2]),/message-forward/);
+ c.forwardMessageTo("newest","Other");assert.equal(sent[0].forward_id,"newest");assert.equal(sent[0].recipient,"Other");
+ assert.throws(()=>c.forwardMessageTo("deleted","Other"));assert.throws(()=>c.forwardMessageTo("newest","Unknown"));assert.equal(sent.length,1);
+});
+test("QoL clipboard supports file lists and clipboard item fallback; attachment rename preserves original bytes",async()=>{
+ const c=vm.createContext({File,employees:[{name:"Member"},{name:"Other"},{name:"Admin"}],me:()=>"Member",groupFor:n=>n==="group:one"?{members:["Member","Other"]}:null});
+ vm.runInContext(slice("function clipboardFiles(","function duplicateDraft("),c);
+ const file=new File(["original"],"example.zip",{type:"application/zip",lastModified:123});
+ assert.equal(c.clipboardFiles({files:[file],items:[{kind:"file",getAsFile:()=>file}]}).length,1);
+ assert.equal(c.clipboardFiles({items:[{kind:"string"},{kind:"file",getAsFile:()=>file}]}).length,1);
+ const renamed=c.attachmentRename(file,"new name");assert.equal(renamed.name,"new name.zip");assert.equal(await renamed.text(),"original");assert.equal(renamed.type,file.type);assert.equal(renamed.lastModified,123);
+ assert.throws(()=>c.attachmentRename(file," "));
+ assert.deepEqual(Array.from(c.mentionNames("Team","")),["Other","Admin"]);
+ assert.deepEqual(Array.from(c.mentionNames("group:one","")),["Other"]);
+ assert.deepEqual(Array.from(c.mentionNames("Team","oth")),["Other"]);
+});
+test("QoL duplicate resets workflow and never copies approvals, checklist history or attachments",()=>{
+ const c=vm.createContext({me:()=>"Member",groupFor:()=>null,taskPeople:()=>[{name:"Member"},{name:"Other"}]});
+ vm.runInContext(slice("function duplicateDraft(","function duplicateTask("),c);
+ const result=c.duplicateDraft({id:"old",title:"Reel",kind:"Issue",priority:"Today",assignees:["Member","Admin"],status:"Done",approval:{status:"Approved"},checklist:[1],attachment:{id:"private"},history:[1]});
+ assert.equal(result.title,"Copy of Reel");assert.equal(result.status,"To do");assert.equal(result.kind,"Issue");assert.deepEqual(Array.from(result.direct),["Member"]);assert.equal(result.id,undefined);assert.equal(result.approval,undefined);assert.equal(result.attachment,undefined);assert.equal(result.checklist,undefined);
+});
+test("QoL active, overdue and pending tasks survive three-day cutoff; completed history is not deleted",()=>{
+ const c=vm.createContext({});vm.runInContext(slice("function completed(t)","function groupChoice("),c);
+ const date=new Date(Date.now()-30*86400000).toISOString();
+ for(const status of ["To do","In progress","Review","Changes"])assert.equal(c.recentTask({status,created_at:date,due:date.slice(0,10)}),true);
+ assert.equal(c.recentTask({status:"Done",created_at:date,approval:{status:"Pending"}}),true);
+ assert.equal(c.recentTask({status:"Done",completedAt:date}),false);
+ assert.equal(c.recentTask({status:"Done",completedAt:new Date().toISOString()}),true);
+ assert.match(source,/open\.map\(t=>/);assert.match(source,/\.qol-note-scroll|qol-note-scroll/);
+});
+test("QoL birthday burst is per account per day and respects reduced motion",()=>{
+ const keys=new Set(),nodes=[];const element=()=>({children:[],setAttribute(){},style:{setProperty(){}},append(x){this.children.push(x)},remove(){}});
+ const c=vm.createContext({campus:{birthdays:[{name:"Member",day:"03-25"}]},me:()=>"Member",cloud:{username:"member"},birthdayDate:()=> "2027-03-25",onceNotice:k=>{if(keys.has(k))return false;keys.add(k);return true},window:{matchMedia:()=>({matches:false})},document:{createElement:element,body:{append:x=>nodes.push(x)}},setTimeout(){}});
+ vm.runInContext(source.slice(source.indexOf("function birthdayConfetti(today)")),c);
+ c.birthdayConfetti("2027-03-25");c.birthdayConfetti("2027-03-25");assert.equal(nodes.length,1);assert.equal(nodes[0].children.length,60);
+ c.birthdayConfetti("2027-03-26");assert.equal(nodes.length,1);
+ keys.clear();c.window.matchMedia=()=>({matches:true});c.birthdayConfetti("2027-03-25");assert.equal(nodes.length,1);
+});
+test("QoL drag transfer uses existing permission checked action and rejects pending approval",()=>{
+ const c=vm.createContext({canManage:t=>!!t&&t.allowed,taskIsActive:t=>t.status!=="Done"});vm.runInContext(slice("function taskDragAllowed(","let qolDrag="),c);
+ assert.equal(c.taskDragAllowed({allowed:true,status:"In progress"}),true);
+ assert.equal(c.taskDragAllowed({allowed:false,status:"In progress"}),false);
+ assert.equal(c.taskDragAllowed({allowed:true,status:"Review",approval:{status:"Pending"}}),false);
+ assert.match(source,/op:"transfer",id:t.id,assignees:\[name\]/);assert.match(source,/a\.closest\("\.sideuser,\.topactions"\)/);
+});
+
+test("QoL keyboard shortcuts do not intercept typing, IME, or modified keys",()=>{
+ const callbacks=[];let edited=null,refreshed=0,played=0;
+ const target={value:"",matches:()=>true,closest:()=>null};
+ const c=vm.createContext({document:{addEventListener:(type,cb)=>callbacks.push(cb)},started:true,photoCropDialog:null,$:()=>null,qolDrag:null,activeModal:null,page:"Chat",replyTo:"",supportsV08:()=>true,thread:()=>[{id:"last",sender:"Member",body:"test"}],chatWith:"Team",me:()=>"Member",lastEditableMessage:list=>list[0],messageEdit:id=>{edited=id},refreshChat:()=>refreshed++,focusComposer(){},visibleShortcutVideo:()=>({paused:true,play:()=>{played++;return Promise.resolve()}})});
+ const pos=source.indexOf('document.addEventListener("keydown",e=>{\n if(!started||e.defaultPrevented||e.isComposing');
+ vm.runInContext(source.slice(pos,source.indexOf("function installImageZoom",pos)),c);
+ const key=(key,extra={})=>{const event={target,key,preventDefault(){this.defaultPrevented=true},stopImmediatePropagation(){},...extra};callbacks[0](event);return event};
+ assert.equal(key("ArrowUp",{isComposing:true}).defaultPrevented,undefined);assert.equal(edited,null);
+ target.value="draft";key("ArrowUp");assert.equal(edited,null);
+ target.value="";assert.equal(key("ArrowUp").defaultPrevented,true);assert.equal(edited,"last");
+ c.replyTo="m";assert.equal(key("Escape").defaultPrevented,true);assert.equal(c.replyTo,"");assert.equal(refreshed,1);
+ key(" ",{code:"Space"});assert.equal(played,0);
+ key(" ",{code:"Space",target:{matches:()=>false,closest:()=>null}});assert.equal(played,1);
+ key("ArrowUp",{ctrlKey:true});assert.equal(edited,"last");
+});
